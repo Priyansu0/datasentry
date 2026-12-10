@@ -27,8 +27,12 @@ jobs:
           name: dist
           path: dist/
 
+  # Uploads to PyPI only when the repository variable PYPI_PUBLISH is set to
+  # "true" (Settings -> Secrets and variables -> Actions -> Variables), so a
+  # tag can be pushed before a PyPI project and trusted publisher exist.
   publish:
     needs: build
+    if: vars.PYPI_PUBLISH == 'true'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
