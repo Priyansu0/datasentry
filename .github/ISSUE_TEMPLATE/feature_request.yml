@@ -1,0 +1,22 @@
+name: Feature or new check
+description: Suggest a feature, a new detector, or a new data format
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What data problem should DataSentry catch or what should it do?
+      description: Describe a real situation where this would have helped.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+      description: For a detector, how would it decide? Should the finding be confirmed or suspected?
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to implement this

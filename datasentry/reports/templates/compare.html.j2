@@ -1,0 +1,110 @@
+{% extends "_base.html.j2" %}
+{% import "_macros.html.j2" as m %}
+{% block title %}{{ c.old_name }} → {{ c.new_name }} — DataSentry comparison{% endblock %}
+{% block nav %}
+<a href="#overview">Overview</a>
+<a href="#changes">Changes ({{ c.changes | length }})</a>
+{% if c.column_drift %}<a href="#drift">Drift</a>{% endif %}
+<a href="#issues">Issues</a>
+{% endblock %}
+{% block meta %}{{ c.created_at.replace('T', ' ')[:16] }} UTC · v{{ c.datasentry_version }}{% endblock %}
+{% block content %}
+{% macro ring(score, rg, label) %}
+<div style="text-align:center">
+  <div class="ring" role="img" aria-label="{{ label }} score {{ score | round | int }}">
+    <svg width="132" height="132" viewBox="0 0 132 132">
+      <circle cx="66" cy="66" r="52" fill="none" stroke="#eef0f3" stroke-width="12"/>
+      <circle cx="66" cy="66" r="52" fill="none" stroke="{{ rg.color }}" stroke-width="12" stroke-linecap="round" stroke-dasharray="{{ rg.dash }}"/>
+    </svg>
+    <div class="val"><span class="num">{{ score | round | int }}</span><span class="grade">{{ label }}</span></div>
+  </div>
+</div>
+{% endmacro %}
+
+<section id="overview" class="card">
+  <h1>{{ c.old_name }} → {{ c.new_name }}</h1>
+  <p class="sub"><code>{{ c.old_source }}</code> → <code>{{ c.new_source }}</code></p>
+  <div style="display:flex;gap:28px;align-items:center;flex-wrap:wrap;margin-top:16px">
+    {{ ring(c.old_score, old_ring, 'old') }}
+    <div style="font-size:28px;color:var(--ink-3)">→</div>
+    {{ ring(c.new_score, new_ring, 'new') }}
+    <div class="facts" style="flex:1;min-width:300px;margin:0">
+      <div class="fact"><div class="k">Score change</div><div class="v" style="color:{{ '#00700f' if c.score_delta >= 0 else '#dc3c3d' }}">{{ '%+.1f' | format(c.score_delta) }}</div></div>
+      <div class="fact"><div class="k">{{ 'Images' if c.kind == 'image' else 'Rows' }}</div><div class="v">{{ c.old_rows | intc }} → {{ c.new_rows | intc }}</div></div>
+      <div class="fact"><div class="k">Drifted columns</div><div class="v">{{ c.drifted_columns | length }}</div></div>
+      <div class="fact"><div class="k">New issues</div><div class="v">{{ c.new_issues | length }}</div></div>
+      <div class="fact"><div class="k">Resolved issues</div><div class="v">{{ c.resolved_issues | length }}</div></div>
+      {% if c.target %}<div class="fact"><div class="k">Target</div><div class="v" style="font-size:15px">{{ c.target }}</div></div>{% endif %}
+    </div>
+  </div>
+</section>
+
+<section id="changes">
+  <h2>What changed</h2>
+  {% if c.changes %}
+  {{ m.filters('change-list', false) }}
+  <div id="change-list">
+  {% for ch in c.changes %}
+    <article class="issue {{ ch.severity.value }}" data-sev="{{ ch.severity.value }}">
+      <div class="head"><span class="pill {{ ch.severity.value }}">{{ m.sev_icon(ch.severity.value) }}{{ m.sev_label(ch.severity.value) }}</span><h3>{{ ch.title }}</h3></div>
+      <p>{{ ch.description }}</p>
+    </article>
+  {% endfor %}
+  </div>
+  {% else %}<div class="card empty">No meaningful changes detected.</div>{% endif %}
+</section>
+
+{% if c.added_columns or c.removed_columns or c.type_changes %}
+<section class="grid g3">
+  <div class="card"><h3>Added columns</h3>{% if c.added_columns %}<ul class="notes">{% for x in c.added_columns %}<li><code>{{ x }}</code></li>{% endfor %}</ul>{% else %}<p class="meta">None</p>{% endif %}</div>
+  <div class="card"><h3>Removed columns</h3>{% if c.removed_columns %}<ul class="notes">{% for x in c.removed_columns %}<li><code>{{ x }}</code></li>{% endfor %}</ul>{% else %}<p class="meta">None</p>{% endif %}</div>
+  <div class="card"><h3>Type changes</h3>{% if c.type_changes %}<ul class="notes">{% for t in c.type_changes %}<li><code>{{ t.column }}</code>: {{ t.old }} → {{ t.new }}</li>{% endfor %}</ul>{% else %}<p class="meta">None</p>{% endif %}</div>
+</section>
+{% endif %}
+
+{% if c.column_drift %}
+<section id="drift">
+  <h2>Distribution drift</h2>
+  {% if psi_chart %}<div class="card">{{ psi_chart | safe }}</div>{% endif %}
+  <div class="card scroll" style="margin-top:16px">
+    <table class="data">
+      <thead><tr><th>Column</th><th>Type</th><th>Drift</th><th style="text-align:right">PSI</th><th style="text-align:right">KS stat</th><th style="text-align:right">KS p-value</th><th style="text-align:right">Mean old → new</th><th style="text-align:right">Missing old → new</th><th>New categories</th></tr></thead>
+      <tbody>
+      {% for d in c.column_drift %}
+      <tr>
+        <td><b>{{ d.column }}</b></td><td><span class="kind">{{ d.kind }}</span></td>
+        <td>{% if d.drift == 'significant' %}<span class="pill critical">{{ m.sev_icon('critical') }}significant</span>{% elif d.drift == 'moderate' %}<span class="pill warning">{{ m.sev_icon('warning') }}moderate</span>{% else %}<span class="meta">none</span>{% endif %}</td>
+        <td class="n">{{ '%.3f' | format(d.psi) if d.psi is not none else '—' }}</td>
+        <td class="n">{{ '%.3f' | format(d.ks_statistic) if d.ks_statistic is not none else '—' }}</td>
+        <td class="n">{{ '%.2g' | format(d.ks_pvalue) if d.ks_pvalue is not none else '—' }}</td>
+        <td class="n">{% if d.mean_old is not none %}{{ d.mean_old | num }} → {{ d.mean_new | num }}{% else %}—{% endif %}</td>
+        <td class="n">{{ d.missing_old | pct }} → {{ d.missing_new | pct }}</td>
+        <td>{% if d.new_categories %}<code>{{ d.new_categories[:4] | join(', ') }}</code>{% if d.new_categories | length > 4 %} +{{ d.new_categories | length - 4 }}{% endif %}{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if drift_charts %}
+  <div class="grid g3" style="margin-top:16px">
+    {% for col, html in drift_charts.items() if html %}
+      <div class="card colchart"><h3>{{ col }}</h3>{{ html | safe }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+<section id="issues" class="grid g2">
+  <div>
+    <h2>New issues ({{ c.new_issues | length }})</h2>
+    {% for i in c.new_issues %}{{ m.issue_card(i) }}{% else %}<div class="card empty">None</div>{% endfor %}
+  </div>
+  <div>
+    <h2>Resolved issues ({{ c.resolved_issues | length }})</h2>
+    {% for i in c.resolved_issues %}
+      <article class="issue info"><div class="head"><span class="pill good">Resolved</span><h3>{{ i.title }}</h3></div></article>
+    {% else %}<div class="card empty">None</div>{% endfor %}
+  </div>
+</section>
+{% endblock %}

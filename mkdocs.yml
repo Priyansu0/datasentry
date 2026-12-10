@@ -1,0 +1,41 @@
+site_name: DataSentry
+site_description: Find quality problems, leakage and drift in ML datasets.
+repo_url: https://github.com/Priyansu0/datasentry
+theme:
+  name: material
+  logo: assets/logo.svg
+  palette:
+    primary: blue
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Tutorials:
+      - 1. Your first inspection: tutorials/01-first-inspection.md
+      - 2. Cleaning a messy table: tutorials/02-messy-table.md
+      - 3. Catching leakage: tutorials/03-leakage.md
+      - 4. A quality gate in CI: tutorials/04-ci-gate.md
+  - Guides:
+      - Command line: cli.md
+      - Python SDK: python-sdk.md
+      - Configuration: configuration.md
+      - Checks and issue codes: detectors.md
+      - Scoring: scoring.md
+      - Comparing versions: comparison.md
+      - Image datasets: images.md
+      - PyTorch: pytorch.md
+      - GitHub Actions: github-actions.md
+      - Dashboard: dashboard.md
+  - Extending:
+      - Writing a detector: writing-detectors.md
+      - Architecture: architecture.md
+  - Privacy: privacy.md

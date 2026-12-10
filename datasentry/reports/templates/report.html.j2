@@ -1,0 +1,163 @@
+{% extends "_base.html.j2" %}
+{% import "_macros.html.j2" as m %}
+{% block title %}{{ r.name }} — DataSentry report{% endblock %}
+{% block nav %}
+<a href="#overview">Overview</a>
+<a href="#issues">Issues ({{ r.issues | length }})</a>
+{% if r.kind != 'image' %}<a href="#columns">Columns</a><a href="#distributions">Distributions</a>{% else %}<a href="#images">Images</a>{% endif %}
+<a href="#scoring">Scoring</a>
+{% endblock %}
+{% block meta %}{{ r.created_at.replace('T', ' ')[:16] }} UTC · v{{ r.datasentry_version }}{% endblock %}
+{% block content %}
+
+<section id="overview" class="card">
+  <div class="hero">
+    <div class="ring" role="img" aria-label="Quality score {{ r.score | round | int }} out of 100, grade {{ r.grade }}">
+      <svg width="132" height="132" viewBox="0 0 132 132">
+        <circle cx="66" cy="66" r="52" fill="none" stroke="#eef0f3" stroke-width="12"/>
+        <circle cx="66" cy="66" r="52" fill="none" stroke="{{ ring.color }}" stroke-width="12" stroke-linecap="round" stroke-dasharray="{{ ring.dash }}"/>
+      </svg>
+      <div class="val"><span class="num">{{ r.score | round | int }}</span><span class="grade">grade {{ r.grade }}</span></div>
+    </div>
+    <div>
+      <h1>{{ r.name }}</h1>
+      <p class="sub"><code>{{ r.source }}</code></p>
+      <div class="pills">
+        <span class="pill critical">{{ m.sev_icon('critical') }}{{ counts.critical }} critical</span>
+        <span class="pill warning">{{ m.sev_icon('warning') }}{{ counts.warning }} warnings</span>
+        <span class="pill info">{{ m.sev_icon('info') }}{{ counts.info }} info</span>
+        {% if not r.issues %}<span class="pill good">No issues found</span>{% endif %}
+      </div>
+      <div class="facts">
+        {% if r.kind == 'image' and r.image_profile %}
+          {% set ip = r.image_profile %}
+          <div class="fact"><div class="k">Images</div><div class="v">{{ ip.total_images | intc }}</div></div>
+          <div class="fact"><div class="k">Readable</div><div class="v">{{ ip.readable_images | intc }}</div></div>
+          <div class="fact"><div class="k">Classes</div><div class="v">{{ ip.classes.values() | map('list') | sum(start=[]) | unique | list | length }}</div></div>
+          <div class="fact"><div class="k">Splits</div><div class="v">{{ ip.splits | length }}</div></div>
+          <div class="fact"><div class="k">Size on disk</div><div class="v">{{ ip.total_bytes | bytes }}</div></div>
+          {% if ip.width %}<div class="fact"><div class="k">Median size</div><div class="v">{{ ip.width.median | int }}×{{ ip.height.median | int }}</div></div>{% endif %}
+        {% else %}
+          <div class="fact"><div class="k">Rows</div><div class="v">{{ r.rows | intc }}</div></div>
+          <div class="fact"><div class="k">Columns</div><div class="v">{{ r.n_columns }}</div></div>
+          {% if r.splits | length > 1 %}<div class="fact"><div class="k">Splits</div><div class="v">{{ r.splits | map(attribute='name') | join(' · ') }}</div></div>{% endif %}
+          <div class="fact"><div class="k">Missing cells</div><div class="v">{{ (r.splits | sum(attribute='missing_cells')) | intc }}</div></div>
+          <div class="fact"><div class="k">Duplicate rows</div><div class="v">{{ (r.splits | sum(attribute='duplicate_rows')) | intc }}</div></div>
+          <div class="fact"><div class="k">Memory</div><div class="v">{{ (r.splits | sum(attribute='memory_bytes')) | bytes }}</div></div>
+        {% endif %}
+        <div class="fact"><div class="k">Target</div><div class="v" style="font-size:15px">{{ r.target or '—' }}{% if r.target_inferred %} <span class="meta">(inferred)</span>{% endif %}</div></div>
+        <div class="fact"><div class="k">Inspection time</div><div class="v">{{ '%.1f' | format(r.duration_seconds) }}s</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="cats" style="margin-top:20px">
+    {% for cat, val in r.category_scores.items() %}
+    <div class="cat">
+      <div class="row"><span>{{ cat | capitalize }}</span><b>{{ val | round | int }}</b></div>
+      <div class="bar"><span style="width:{{ val }}%;background:{{ '#0aac23' if val >= 80 else ('#fbb315' if val >= 60 else '#dc3c3d') }}"></span></div>
+    </div>
+    {% endfor %}
+  </div>
+  {% if r.notes %}<ul class="notes" style="margin-top:16px">{% for n in r.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+</section>
+
+<section id="issues">
+  <h2>Issues</h2>
+  {% if r.issues %}
+    {{ m.filters('issue-list') }}
+    <div id="issue-list">
+      {% for i in r.issues %}{{ m.issue_card(i) }}{% endfor %}
+    </div>
+  {% else %}
+    <div class="card empty">No issues found. {% if r.skipped_detectors %}Some checks were skipped — see Scoring below.{% endif %}</div>
+  {% endif %}
+  {% if r.ignored_issues %}<p class="meta">{{ r.ignored_issues }} issue(s) hidden by your <code>ignore</code> configuration.</p>{% endif %}
+</section>
+
+{% if charts.missing or charts.target or charts.correlation %}
+<section class="grid g2">
+  {% if charts.target %}<div class="card">{{ charts.target | safe }}</div>{% endif %}
+  {% if charts.missing %}<div class="card">{{ charts.missing | safe }}</div>{% endif %}
+  {% if charts.correlation %}<div class="card" style="grid-column: 1 / -1">{{ charts.correlation | safe }}</div>{% endif %}
+</section>
+{% endif %}
+
+{% if r.kind == 'image' and r.image_profile %}
+{% set ip = r.image_profile %}
+<section id="images">
+  <h2>Images</h2>
+  <div class="grid g2">
+    {% if charts.image_classes %}<div class="card">{{ charts.image_classes | safe }}</div>{% endif %}
+    {% if charts.image_sizes %}<div class="card">{{ charts.image_sizes | safe }}</div>{% endif %}
+  </div>
+  <div class="grid g3" style="margin-top:16px">
+    <div class="card"><h3>Formats</h3><table class="data">{% for k, v in ip.formats.items() %}<tr><td>{{ k }}</td><td class="n">{{ v | intc }}</td></tr>{% endfor %}</table></div>
+    <div class="card"><h3>Colour modes</h3><table class="data">{% for k, v in ip.modes.items() %}<tr><td>{{ k }}</td><td class="n">{{ v | intc }}</td></tr>{% endfor %}</table></div>
+    <div class="card"><h3>Images per split</h3><table class="data">{% for k, v in ip.splits.items() %}<tr><td>{{ k }}</td><td class="n">{{ v | intc }}</td></tr>{% endfor %}</table></div>
+  </div>
+  {% if ip.classes %}
+  <div class="card scroll" style="margin-top:16px">
+    <h3 style="margin-bottom:8px">Class counts</h3>
+    {% set labels = ip.classes.values() | map('list') | sum(start=[]) | unique | sort %}
+    <table class="data">
+      <thead><tr><th>Class</th>{% for s in ip.classes %}<th style="text-align:right">{{ s }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for lbl in labels %}<tr><td>{{ lbl }}</td>{% for s, counts in ip.classes.items() %}<td class="n">{{ counts.get(lbl, 0) | intc }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% for split in r.splits %}
+<section {% if loop.first %}id="columns"{% endif %} class="card scroll">
+  <h2>Columns{% if r.splits | length > 1 %} — {{ split.name }}{% endif %} <span class="meta">{{ split.rows | intc }} rows × {{ split.columns }} columns</span></h2>
+  <table class="data">
+    <thead><tr><th>Column</th><th>Type</th><th style="text-align:right">Missing</th><th style="text-align:right">Distinct</th><th style="text-align:right">Mean</th><th style="text-align:right">Min</th><th style="text-align:right">Median</th><th style="text-align:right">Max</th><th>Most common</th><th style="text-align:right">Issues</th></tr></thead>
+    <tbody>
+    {% for c in split.column_profiles %}
+      {% set n_issues = r.issues_for(column=c.name) | length %}
+      <tr>
+        <td><b>{{ c.name }}</b><div class="meta">{{ c.dtype }}</div></td>
+        <td><span class="kind">{{ c.kind }}</span></td>
+        <td class="n"><span class="minibar"><span style="width:{{ (c.missing_fraction * 100) | round(1) }}%;background:{{ '#dc3c3d' if c.missing_fraction >= 0.4 else ('#fbb315' if c.missing_fraction >= 0.05 else '#257de0') }}"></span></span>{{ c.missing_fraction | pct }}</td>
+        <td class="n">{{ c.unique | intc }}</td>
+        <td class="n">{{ c.numeric.mean | num if c.numeric else '—' }}</td>
+        <td class="n">{{ c.numeric.min | num if c.numeric else '—' }}</td>
+        <td class="n">{{ c.numeric.median | num if c.numeric else '—' }}</td>
+        <td class="n">{{ c.numeric.max | num if c.numeric else '—' }}</td>
+        <td>{% if c.top_values %}<code>{{ c.top_values[0].value }}</code> <span class="meta">×{{ c.top_values[0].count | intc }}</span>{% endif %}</td>
+        <td class="n">{% if n_issues %}<a href="#issues">{{ n_issues }}</a>{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endfor %}
+
+{% if charts.columns %}
+<section id="distributions">
+  <h2>Distributions{% if r.splits | length > 1 %} <span class="meta">({{ r.splits[0].name }})</span>{% endif %}</h2>
+  <div class="grid g3">
+    {% for ch in charts.columns %}
+    <div class="card colchart"><h3>{{ ch.column }}<span class="kind">{{ ch.kind }}</span></h3>{{ ch.html | safe }}</div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section id="scoring" class="card">
+  <h2>How the score was computed</h2>
+  <p class="sub">The score starts at 100. Each issue subtracts <b>20</b> (critical), <b>6</b> (warning) or <b>1</b> (info, capped at 5 in total),
+  scaled by 0.6 for suspected findings and by how much of the data is affected (0.4× for a handful of rows, rising to 1× at 20% or more).</p>
+  {% if r.score_breakdown %}
+  <table class="data" style="margin-top:12px">
+    <thead><tr><th>Issue</th><th>Category</th><th>Severity</th><th style="text-align:right">Penalty</th></tr></thead>
+    <tbody>{% for s in r.score_breakdown %}<tr><td>{{ s.title }}</td><td>{{ s.category.value }}</td><td>{{ s.severity.value }}</td><td class="n">−{{ '%.1f' | format(s.penalty) }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+  <p class="meta" style="margin-top:12px">Checks run: {{ r.detectors_run | join(', ') or 'none' }}.</p>
+  {% if r.skipped_detectors %}
+  <p class="meta">Skipped: {% for s in r.skipped_detectors %}<code>{{ s.detector }}</code> ({{ s.reason }}){% if not loop.last %}; {% endif %}{% endfor %}.</p>
+  {% endif %}
+</section>
+{% endblock %}

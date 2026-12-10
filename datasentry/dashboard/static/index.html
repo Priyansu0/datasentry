@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DataSentry</title>
+<style>
+:root { color-scheme: light; --page:#f6f7f9; --surface:#fff; --ink:#191919; --ink-2:#5c5c5c; --ink-3:#8a8a8a; --line:#e7e7e7;
+  --accent:#257de0; --accent-soft:#e8f1fc; --critical:#dc3c3d; --critical-soft:#fdecec; --warning:#fbb315; --warning-ink:#8a5a00;
+  --warning-soft:#fff6e0; --good:#0aac23; --good-soft:#e7f7ea; --info-soft:#f0f0f0; --mono: ui-monospace, SFMono-Regular, Menlo, monospace; }
+* { box-sizing: border-box; }
+body { margin:0; font:14px/1.5 Inter,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--page); display:grid; grid-template-columns:280px 1fr; height:100vh; }
+aside { background:var(--surface); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+.brand { display:flex; gap:8px; align-items:center; font-weight:700; padding:16px 18px; border-bottom:1px solid var(--line); }
+.brand svg { width:22px; height:22px; }
+.brand small { margin-left:auto; color:var(--ink-3); font-weight:500; }
+.actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:14px; border-bottom:1px solid var(--line); }
+button { font:inherit; cursor:pointer; border-radius:8px; border:1px solid var(--line); background:var(--surface); padding:7px 12px; color:var(--ink); }
+button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+button:disabled { opacity:.6; cursor:progress; }
+button.ghost { border:none; background:none; color:var(--ink-3); padding:2px 6px; }
+.runs { overflow:auto; flex:1; padding:8px; }
+.runs h4 { margin:8px 10px; font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-3); }
+.run { display:flex; gap:10px; align-items:center; padding:8px 10px; border-radius:8px; cursor:pointer; }
+.run:hover, .run.active { background:var(--page); }
+.badge { width:36px; height:36px; border-radius:9px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; flex:none; }
+.run .t { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.run .s { color:var(--ink-3); font-size:12px; }
+.run > div:not(.badge) { min-width:0; flex:1; }
+main { overflow:auto; min-height:0; }
+.wrap { max-width:1100px; margin:0 auto; padding:28px; }
+h1 { font-size:24px; margin:0 0 4px; letter-spacing:-.02em; }
+h2 { font-size:17px; margin:0 0 10px; }
+.sub { color:var(--ink-2); margin:0 0 18px; }
+.card { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:16px; }
+label { display:block; font-size:12px; color:var(--ink-2); margin:0 0 4px; font-weight:600; }
+input[type=text] { width:100%; font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-family:var(--mono); font-size:13px; }
+.row { display:grid; grid-template-columns:1fr auto; gap:8px; align-items:end; margin-bottom:12px; }
+.row3 { display:grid; grid-template-columns:2fr 1fr; gap:12px; margin-bottom:14px; }
+.privacy { color:var(--ink-3); font-size:12px; display:flex; gap:6px; align-items:center; margin-top:10px; }
+.error { background:var(--critical-soft); color:var(--critical); padding:10px 12px; border-radius:8px; margin-top:12px; white-space:pre-wrap; }
+.hero { display:flex; gap:24px; align-items:center; flex-wrap:wrap; }
+.score { font-size:48px; font-weight:800; letter-spacing:-.04em; line-height:1; }
+.pills { display:flex; gap:8px; flex-wrap:wrap; }
+.pill { padding:3px 10px; border-radius:999px; font-size:12.5px; font-weight:600; display:inline-flex; gap:6px; align-items:center; }
+.pill.critical { background:var(--critical-soft); color:var(--critical); } .pill.warning { background:var(--warning-soft); color:var(--warning-ink); }
+.pill.info { background:var(--info-soft); color:var(--ink-2); } .pill.good { background:var(--good-soft); color:#00700f; }
+.tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin:20px 0 16px; }
+.tabs button { border:none; border-bottom:2px solid transparent; border-radius:0; background:none; padding:8px 12px; color:var(--ink-2); }
+.tabs button.on { border-bottom-color:var(--accent); color:var(--ink); font-weight:600; }
+.issue { background:var(--surface); border:1px solid var(--line); border-left:4px solid #9a9a9a; border-radius:10px; padding:12px 14px; margin-bottom:8px; }
+.issue.critical { border-left-color:var(--critical); } .issue.warning { border-left-color:var(--warning); }
+.issue .h { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.issue .h b { flex:1 1 300px; }
+.tag { font-size:11.5px; padding:1px 8px; border-radius:999px; background:var(--info-soft); color:var(--ink-2); }
+.tag.suspected { background:#f1ecfd; color:#5a3fc4; }
+.issue p { margin:6px 0 0; color:var(--ink-2); }
+.issue details summary { cursor:pointer; color:var(--accent); font-size:13px; margin-top:6px; }
+pre { background:#0f172a; color:#e2e8f0; padding:10px 12px; border-radius:8px; overflow:auto; font-size:12.5px; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th { text-align:left; color:var(--ink-2); font-size:12px; border-bottom:1px solid var(--line); padding:7px 8px; }
+td { border-bottom:1px solid var(--line); padding:7px 8px; }
+td.n { text-align:right; font-variant-numeric:tabular-nums; }
+iframe { width:100%; height:calc(100vh - 260px); border:1px solid var(--line); border-radius:10px; background:#fff; }
+.facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:10px; flex:1; }
+.fact { background:var(--page); border-radius:8px; padding:8px 12px; } .fact .k { color:var(--ink-2); font-size:12px; } .fact .v { font-weight:650; font-size:17px; }
+.modal { position:fixed; inset:0; background:rgba(0,0,0,.25); display:flex; align-items:center; justify-content:center; }
+.modal .box { background:var(--surface); width:min(640px,92vw); max-height:80vh; border-radius:12px; display:flex; flex-direction:column; }
+.modal .top { padding:12px 16px; border-bottom:1px solid var(--line); display:flex; gap:8px; align-items:center; }
+.modal .top code { flex:1; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.modal .list { overflow:auto; padding:6px; }
+.entry { padding:7px 10px; border-radius:6px; cursor:pointer; display:flex; gap:8px; }
+.entry:hover { background:var(--page); }
+.empty { color:var(--ink-3); text-align:center; padding:30px; }
+.hidden { display:none !important; }
+.spin { display:inline-block; width:14px; height:14px; border:2px solid #fff; border-right-color:transparent; border-radius:50%; animation:s 1s linear infinite; vertical-align:-2px; }
+@keyframes s { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.2 5 13.2 12 15 7-1.8 12-7.8 12-15V7L16 2Z" fill="#257de0"/><path d="m10.5 16 3.8 3.8 7.4-7.6" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    DataSentry <small id="version"></small>
+  </div>
+  <div class="actions">
+    <button class="primary" onclick="show('inspect')">Inspect</button>
+    <button onclick="show('compare')">Compare</button>
+  </div>
+  <div class="runs"><h4>History</h4><div id="runs"><div class="empty">No runs yet</div></div></div>
+</aside>
+<main><div class="wrap">
+
+<section id="view-inspect">
+  <h1>Inspect a dataset</h1>
+  <p class="sub">CSV, TSV, Excel, Parquet, JSON, a folder of train/test files, or a folder of images.</p>
+  <div class="card">
+    <div class="row"><div><label for="path">Path</label><input type="text" id="path" placeholder="/path/to/data.csv"></div><button onclick="browse('path')">Browse…</button></div>
+    <div class="row3"><div><label for="target">Target column (optional)</label><input type="text" id="target" placeholder="inferred from names like label / target"></div>
+    <div><label for="sample">Read first N rows (optional)</label><input type="text" id="sample" placeholder="all rows"></div></div>
+    <button class="primary" id="run-inspect" onclick="runInspect()">Run inspection</button>
+    <div class="privacy">🔒 Runs on this machine. Nothing is uploaded.</div>
+    <div class="error hidden" id="inspect-error"></div>
+  </div>
+</section>
+
+<section id="view-compare" class="hidden">
+  <h1>Compare two versions</h1>
+  <p class="sub">Find schema changes, distribution drift, label shift and new quality issues.</p>
+  <div class="card">
+    <div class="row"><div><label for="old">Old version</label><input type="text" id="old" placeholder="/path/to/v1.csv"></div><button onclick="browse('old')">Browse…</button></div>
+    <div class="row"><div><label for="new">New version</label><input type="text" id="new" placeholder="/path/to/v2.csv"></div><button onclick="browse('new')">Browse…</button></div>
+    <div class="row3"><div><label for="ctarget">Target column (optional)</label><input type="text" id="ctarget"></div></div>
+    <button class="primary" id="run-compare" onclick="runCompare()">Compare</button>
+    <div class="error hidden" id="compare-error"></div>
+  </div>
+</section>
+
+<section id="view-result" class="hidden"></section>
+
+</div></main>
+
+<div class="modal hidden" id="modal" onclick="if(event.target===this)closeModal()">
+  <div class="box">
+    <div class="top"><button onclick="browseTo(state.parent)">↑ Up</button><code id="modal-path"></code><button onclick="pickCurrent()">Use this folder</button><button class="ghost" onclick="closeModal()">✕</button></div>
+    <div class="list" id="modal-list"></div>
+  </div>
+</div>
+
+<script>
+const state = { runs: [], active: null, field: null, parent: null, current: null };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const scoreColor = (s) => s >= 80 ? '#0aac23' : s >= 60 ? '#c98a00' : '#dc3c3d';
+const scoreBg = (s) => s >= 80 ? '#e7f7ea' : s >= 60 ? '#fff6e0' : '#fdecec';
+const pct = (f) => f == null ? '—' : (f * 100).toFixed(1) + '%';
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const d = body.detail; const msg = typeof d === 'string' ? d : (d && d.error) || res.statusText;
+    throw new Error(msg + (d && d.hint ? '\n' + d.hint : ''));
+  }
+  return body;
+}
+
+function show(view) {
+  ['inspect', 'compare', 'result'].forEach(v => $('view-' + v).classList.toggle('hidden', v !== view));
+  if (view !== 'result') { state.active = null; renderRuns(); }
+}
+
+async function loadRuns() {
+  state.runs = await api('/api/runs');
+  renderRuns();
+}
+
+function renderRuns() {
+  const el = $('runs');
+  if (!state.runs.length) { el.innerHTML = '<div class="empty">No runs yet</div>'; return; }
+  el.innerHTML = state.runs.map(r => {
+    const s = r.type === 'comparison' ? r.new_score : r.score;
+    const sub = r.type === 'comparison' ? `compare · ${r.drifted} drifted` : `${r.kind} · ${r.critical} crit · ${r.warnings} warn`;
+    return `<div class="run ${state.active === r.id ? 'active' : ''}" onclick="openRun('${r.id}')">
+      <div class="badge" style="background:${scoreBg(s)};color:${scoreColor(s)}">${Math.round(s)}</div>
+      <div><div class="t">${esc(r.name)}</div><div class="s">${esc(sub)}</div></div></div>`;
+  }).join('');
+}
+
+async function runInspect() {
+  const btn = $('run-inspect'); const err = $('inspect-error');
+  err.classList.add('hidden');
+  const path = $('path').value.trim();
+  if (!path) { err.textContent = 'Enter a path.'; err.classList.remove('hidden'); return; }
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Inspecting…';
+  try {
+    const sample = parseInt($('sample').value, 10);
+    const res = await api('/api/inspect', { method: 'POST', body: JSON.stringify({ path, target: $('target').value.trim() || null, sample_rows: sample > 0 ? sample : null }) });
+    await loadRuns(); renderReport(res.id, res.report);
+  } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); }
+  finally { btn.disabled = false; btn.textContent = 'Run inspection'; }
+}
+
+async function runCompare() {
+  const btn = $('run-compare'); const err = $('compare-error');
+  err.classList.add('hidden');
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Comparing…';
+  try {
+    const res = await api('/api/compare', { method: 'POST', body: JSON.stringify({ old: $('old').value.trim(), new: $('new').value.trim(), target: $('ctarget').value.trim() || null }) });
+    await loadRuns(); renderComparison(res.id, res.comparison);
+  } catch (e) { err.textContent = e.message; err.classList.remove('hidden'); }
+  finally { btn.disabled = false; btn.textContent = 'Compare'; }
+}
+
+async function openRun(id) {
+  const res = await api('/api/runs/' + id);
+  res.type === 'comparison' ? renderComparison(id, res.comparison) : renderReport(id, res.report);
+}
+
+async function deleteRun(id) {
+  if (!confirm('Remove this run from history?')) return;
+  await api('/api/runs/' + id, { method: 'DELETE' });
+  await loadRuns(); show('inspect');
+}
+
+function issueHtml(i) {
+  const extra = (i.why_it_matters || i.suggestion) ? `<details><summary>Why it matters &amp; how to fix it</summary>
+    <p><b>Why:</b> ${esc(i.why_it_matters)}</p><p><b>Fix:</b> ${esc(i.suggestion)}</p>${i.fix_code ? `<pre>${esc(i.fix_code)}</pre>` : ''}
+    ${i.examples && i.examples.length ? `<p><b>Examples:</b> ${i.examples.slice(0, 5).map(e => `<code>${esc(e)}</code>`).join(', ')}</p>` : ''}</details>` : '';
+  return `<div class="issue ${i.severity}" data-sev="${i.severity}"><div class="h">
+    <span class="pill ${i.severity}">${i.severity}</span><b>${esc(i.title)}</b>
+    <span class="tag ${i.confidence}">${i.confidence}</span><span class="tag">${i.category}</span>${i.split ? `<span class="tag">${esc(i.split)}</span>` : ''}</div>
+    <p>${esc(i.description)}</p>${extra}</div>`;
+}
+
+function tabs(id, names) {
+  return `<div class="tabs">${names.map((n, k) => `<button class="${k ? '' : 'on'}" onclick="tab(this,'${id}-${k}')">${n}</button>`).join('')}</div>`;
+}
+function tab(btn, pane) {
+  btn.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
+  btn.parentElement.parentElement.querySelectorAll('.pane').forEach(p => p.classList.toggle('hidden', p.id !== pane));
+}
+
+function renderReport(id, r) {
+  state.active = id; renderRuns(); show('result'); state.active = id; renderRuns();
+  const crit = r.issues.filter(i => i.severity === 'critical').length, warn = r.issues.filter(i => i.severity === 'warning').length, info = r.issues.length - crit - warn;
+  const rows = r.image_profile ? r.image_profile.total_images : r.splits.reduce((a, s) => a + s.rows, 0);
+  const cols = r.splits.length ? `<table><tr><th>Column</th><th>Type</th><th style="text-align:right">Missing</th><th style="text-align:right">Distinct</th><th>Most common</th></tr>${
+    r.splits[0].column_profiles.map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${c.kind}</td><td class="n">${pct(c.missing_fraction)}</td><td class="n">${c.unique.toLocaleString()}</td><td><code>${esc(c.top_values[0]?.value ?? '')}</code></td></tr>`).join('')}</table>` : '<div class="empty">No tabular columns</div>';
+  $('view-result').innerHTML = `
+    <div class="card"><div class="hero">
+      <div><div class="score" style="color:${scoreColor(r.score)}">${Math.round(r.score)}</div><div class="sub" style="margin:4px 0 0">grade ${r.grade}</div></div>
+      <div style="flex:1;min-width:280px;max-width:100%"><h1 style="overflow-wrap:anywhere">${esc(r.name)}</h1><p class="sub" style="margin-bottom:8px;overflow-wrap:anywhere"><code>${esc(r.source)}</code></p>
+      <div class="pills"><span class="pill critical">${crit} critical</span><span class="pill warning">${warn} warnings</span><span class="pill info">${info} info</span></div></div>
+      <div class="facts" style="max-width:420px"><div class="fact"><div class="k">${r.kind === 'image' ? 'Images' : 'Rows'}</div><div class="v">${rows.toLocaleString()}</div></div>
+      <div class="fact"><div class="k">Target</div><div class="v" style="font-size:14px">${esc(r.target || '—')}</div></div>
+      <div class="fact"><div class="k">Time</div><div class="v">${r.duration_seconds.toFixed(1)}s</div></div></div>
+    </div>
+    <div style="margin-top:12px;display:flex;gap:8px"><a href="/api/runs/${id}/report.html" target="_blank"><button>Open full report ↗</button></a>
+    <a href="/api/runs/${id}/report.json"><button>Download JSON</button></a><button onclick="deleteRun('${id}')">Remove</button></div></div>
+    ${tabs(id, ['Issues (' + r.issues.length + ')', 'Columns', 'Full report'])}
+    <div class="pane" id="${id}-0">${r.issues.length ? r.issues.map(issueHtml).join('') : '<div class="card empty">No issues found 🎉</div>'}
+      ${r.notes.length ? `<p class="sub">${r.notes.map(esc).join('<br>')}</p>` : ''}</div>
+    <div class="pane hidden" id="${id}-1"><div class="card">${cols}</div></div>
+    <div class="pane hidden" id="${id}-2"><iframe src="/api/runs/${id}/report.html" loading="lazy" title="Full report"></iframe></div>`;
+}
+
+function renderComparison(id, c) {
+  state.active = id; show('result'); state.active = id; renderRuns();
+  const delta = c.new_score - c.old_score;
+  $('view-result').innerHTML = `
+    <div class="card"><div class="hero">
+      <div><div class="score"><span style="color:${scoreColor(c.old_score)}">${Math.round(c.old_score)}</span> <span style="color:var(--ink-3);font-size:28px">→</span> <span style="color:${scoreColor(c.new_score)}">${Math.round(c.new_score)}</span></div>
+      <div class="sub" style="margin:4px 0 0;color:${delta >= 0 ? '#00700f' : '#dc3c3d'}">${delta >= 0 ? '+' : ''}${delta.toFixed(1)} points</div></div>
+      <div style="flex:1"><h1>${esc(c.old_name)} → ${esc(c.new_name)}</h1>
+      <div class="pills"><span class="pill info">${c.old_rows.toLocaleString()} → ${c.new_rows.toLocaleString()} rows</span><span class="pill warning">${c.column_drift.filter(d => d.drift !== 'none').length} drifted</span>
+      <span class="pill critical">${c.new_issues.length} new issues</span><span class="pill good">${c.resolved_issues.length} resolved</span></div></div></div>
+      <div style="margin-top:12px;display:flex;gap:8px"><a href="/api/runs/${id}/report.html" target="_blank"><button>Open full report ↗</button></a><button onclick="deleteRun('${id}')">Remove</button></div></div>
+    ${tabs(id, ['Changes (' + c.changes.length + ')', 'Drift', 'Full report'])}
+    <div class="pane" id="${id}-0">${c.changes.length ? c.changes.map(ch => `<div class="issue ${ch.severity}"><div class="h"><span class="pill ${ch.severity}">${ch.severity}</span><b>${esc(ch.title)}</b></div><p>${esc(ch.description)}</p></div>`).join('') : '<div class="card empty">No meaningful changes</div>'}</div>
+    <div class="pane hidden" id="${id}-1"><div class="card"><table><tr><th>Column</th><th>Drift</th><th style="text-align:right">PSI</th><th style="text-align:right">Missing old → new</th></tr>
+      ${c.column_drift.map(d => `<tr><td><b>${esc(d.column)}</b></td><td>${d.drift}</td><td class="n">${d.psi == null ? '—' : d.psi.toFixed(3)}</td><td class="n">${pct(d.missing_old)} → ${pct(d.missing_new)}</td></tr>`).join('')}</table></div></div>
+    <div class="pane hidden" id="${id}-2"><iframe src="/api/runs/${id}/report.html" loading="lazy" title="Full report"></iframe></div>`;
+}
+
+async function browse(field) { state.field = field; $('modal').classList.remove('hidden'); await browseTo($(field).value.trim() || null); }
+async function browseTo(path) {
+  try {
+    const res = await api('/api/browse' + (path ? '?path=' + encodeURIComponent(path) : ''));
+    state.parent = res.parent; state.current = res.path; $('modal-path').textContent = res.path;
+    $('modal-list').innerHTML = res.entries.length ? res.entries.map(e => `<div class="entry" data-path="${esc(e.path)}" data-kind="${e.kind}">${e.kind === 'dir' ? '📁' : '📄'} ${esc(e.name)}</div>`).join('') : '<div class="empty">No folders or data files here</div>';
+    $('modal-list').querySelectorAll('.entry').forEach(el => el.onclick = () => el.dataset.kind === 'dir' ? browseTo(el.dataset.path) : pick(el.dataset.path));
+  } catch (e) { $('modal-list').innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+}
+function pick(path) { $(state.field).value = path; closeModal(); }
+function pickCurrent() { pick(state.current); }
+function closeModal() { $('modal').classList.add('hidden'); }
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+['path', 'target', 'sample'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') runInspect(); }));
+api('/api/health').then(h => $('version').textContent = 'v' + h.version);
+loadRuns().then(() => { if (state.runs.length) openRun(state.runs[0].id); });
+</script>
+</body>
+</html>

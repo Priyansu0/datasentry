@@ -1,0 +1,49 @@
+{% macro sev_icon(sev) -%}
+{% if sev == 'critical' -%}
+<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.3 1h5.4L15 5.3v5.4L10.7 15H5.3L1 10.7V5.3L5.3 1Z" fill="currentColor"/><path d="M8 4.5v4.2M8 11.2v.3" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>
+{%- elif sev == 'warning' -%}
+<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15.2 14H.8L8 1.5Z" fill="#fbb315"/><path d="M8 6v3.6M8 11.6v.2" stroke="#191919" stroke-width="1.7" stroke-linecap="round"/></svg>
+{%- else -%}
+<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M8 7.2v4.3M8 4.6v.2" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/></svg>
+{%- endif %}
+{%- endmacro %}
+
+{% macro sev_label(sev) -%}{{ {'critical': 'Critical', 'warning': 'Warning', 'info': 'Info'}[sev] }}{%- endmacro %}
+
+{% macro issue_card(i) %}
+<article class="issue {{ i.severity.value }}" data-sev="{{ i.severity.value }}" data-conf="{{ i.confidence.value }}">
+  <div class="head">
+    <span class="pill {{ i.severity.value }}">{{ sev_icon(i.severity.value) }}{{ sev_label(i.severity.value) }}</span>
+    <h3>{{ i.title }}</h3>
+    <span class="tag {{ i.confidence.value }}" title="{{ 'A fact about the data' if i.confidence.value == 'confirmed' else 'A pattern that needs human judgement' }}">{{ i.confidence.value }}</span>
+    <span class="tag">{{ i.category.value }}</span>
+    {% if i.split %}<span class="tag">split: {{ i.split }}</span>{% endif %}
+    {% if i.affected_fraction is not none %}<span class="tag">{{ i.affected_fraction | pct }} of rows</span>{% endif %}
+  </div>
+  <p>{{ i.description }}</p>
+  {% if i.why_it_matters or i.suggestion or i.fix_code or i.examples %}
+  <details>
+    <summary>Why it matters &amp; how to fix it</summary>
+    <div class="explain">
+      {% if i.why_it_matters %}<div><h4>Why it matters</h4><p>{{ i.why_it_matters }}</p></div>{% endif %}
+      {% if i.suggestion %}<div><h4>Suggested fix</h4><p>{{ i.suggestion }}</p>
+        {% if i.fix_code %}<pre class="fix"><code>{{ i.fix_code }}</code></pre>{% endif %}</div>{% endif %}
+    </div>
+    {% if i.examples %}<h4 style="margin:10px 0 0;font-size:12px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.05em">Examples</h4>
+    <ul class="examples">{% for e in i.examples[:10] %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    <p class="meta" style="margin-top:8px">Detector <code>{{ i.detector }}</code> · code <code>{{ i.code }}</code> — ignore with <code>ignore = ["{{ i.code }}{% if i.columns %}:{{ i.columns[0] }}{% endif %}"]</code></p>
+  </details>
+  {% endif %}
+</article>
+{% endmacro %}
+
+{% macro filters(target, show_conf=true) %}
+<div class="filters" data-filter-group="{{ target }}">
+  <button data-value="all" aria-pressed="true">All</button>
+  <button data-value="critical" aria-pressed="false">Critical</button>
+  <button data-value="warning" aria-pressed="false">Warnings</button>
+  <button data-value="info" aria-pressed="false">Info</button>
+  {% if show_conf %}<button data-value="suspected" aria-pressed="false">Suspected only</button>{% endif %}
+  <input type="search" placeholder="Filter issues…" aria-label="Filter issues">
+</div>
+{% endmacro %}

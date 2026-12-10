@@ -1,0 +1,21 @@
+# Example: gate a repository's datasets with DataSentry on every pull request.
+# It runs this repository's own action against the bundled example data.
+name: Dataset quality (example)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy pandas pillow openpyxl && python examples/generate_datasets.py
+      - uses: ./
+        with:
+          path: examples/data/flowers.csv
+          min-score: 90
+          install: "."

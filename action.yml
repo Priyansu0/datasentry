@@ -1,0 +1,108 @@
+name: DataSentry dataset quality gate
+description: Inspect datasets for quality problems, leakage and drift, and fail the job if they do not meet your quality gate.
+author: DataSentry contributors
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  path:
+    description: File or folder to inspect (CSV, Excel, Parquet, JSON, split folders or image folders).
+    required: true
+  target:
+    description: Label column. Inferred from common names when empty.
+    required: false
+    default: ""
+  min-score:
+    description: Fail when the quality score is below this value (0-100). Empty to disable.
+    required: false
+    default: ""
+  fail-on:
+    description: Comma-separated severities that fail the gate (critical, warning, info). Empty to disable.
+    required: false
+    default: "critical"
+  confirmed-only:
+    description: Ignore suspected findings when applying fail-on.
+    required: false
+    default: "false"
+  config:
+    description: Path to a datasentry.toml file.
+    required: false
+    default: ""
+  report-name:
+    description: Name of the uploaded HTML report artifact. Empty to skip the upload.
+    required: false
+    default: "datasentry-report"
+  install:
+    description: Advanced. A pip requirement to install instead of the action's own version (e.g. "." for the checked-out repo).
+    required: false
+    default: ""
+
+outputs:
+  score:
+    description: The dataset quality score.
+    value: ${{ steps.check.outputs.score }}
+  passed:
+    description: "true if the dataset passed the gate."
+    value: ${{ steps.check.outputs.passed }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install DataSentry
+      shell: bash
+      env:
+        DS_INSTALL: ${{ inputs.install }}
+      run: |
+        if [ -n "$DS_INSTALL" ]; then
+          python -m pip install --quiet "$DS_INSTALL"
+        else
+          # Install the same version as the action itself, straight from its checkout.
+          python -m pip install --quiet "${GITHUB_ACTION_PATH}[parquet]"
+        fi
+
+    - name: Run quality gate
+      id: check
+      shell: bash
+      env:
+        DS_PATH: ${{ inputs.path }}
+        DS_TARGET: ${{ inputs.target }}
+        DS_MIN_SCORE: ${{ inputs.min-score }}
+        DS_FAIL_ON: ${{ inputs.fail-on }}
+        DS_CONFIRMED_ONLY: ${{ inputs.confirmed-only }}
+        DS_CONFIG: ${{ inputs.config }}
+      run: |
+        args=(check "$DS_PATH" --report datasentry-report.html --json datasentry-report.json)
+        [ -n "$DS_TARGET" ] && args+=(--target "$DS_TARGET")
+        [ -n "$DS_MIN_SCORE" ] && args+=(--min-score "$DS_MIN_SCORE")
+        [ -n "$DS_CONFIG" ] && args+=(--config "$DS_CONFIG")
+        [ "$DS_CONFIRMED_ONLY" = "true" ] && args+=(--confirmed-only)
+        IFS=',' read -ra sevs <<< "$DS_FAIL_ON"
+        for s in "${sevs[@]}"; do s="$(echo "$s" | xargs)"; [ -n "$s" ] && args+=(--fail-on "$s"); done
+        set +e
+        datasentry "${args[@]}"
+        code=$?
+        set -e
+        if [ -f datasentry-report.json ]; then
+          score=$(python -c "import json;print(json.load(open('datasentry-report.json'))['score'])")
+          echo "score=$score" >> "$GITHUB_OUTPUT"
+        fi
+        if [ "$code" = "0" ]; then echo "passed=true" >> "$GITHUB_OUTPUT"; else echo "passed=false" >> "$GITHUB_OUTPUT"; fi
+        echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+
+    - name: Upload report
+      if: always() && inputs.report-name != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.report-name }}
+        path: |
+          datasentry-report.html
+          datasentry-report.json
+        if-no-files-found: ignore
+
+    - name: Fail if the gate failed
+      if: steps.check.outputs.exit_code != '0'
+      shell: bash
+      run: |
+        echo "::error::DataSentry quality gate failed (exit code ${{ steps.check.outputs.exit_code }}). See the job summary and report artifact."
+        exit 1

@@ -1,0 +1,91 @@
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[project]
+name = "datasentry"
+version = "1.0.0"
+description = "Find quality problems, leakage and drift in ML datasets before they reach your model."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "DataSentry contributors" }]
+keywords = ["data quality", "machine learning", "data validation", "leakage", "drift", "profiling", "mlops"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+  "pandas>=1.5",
+  "numpy>=1.23",
+  "typer>=0.12",
+  "rich>=13.0",
+  "pydantic>=2.0",
+  "jinja2>=3.1",
+  "plotly>=5.0",
+  "openpyxl>=3.1",
+  "pillow>=9.0",
+  "tomli>=2.0; python_version < '3.11'",
+]
+
+[project.optional-dependencies]
+parquet = ["pyarrow>=12"]
+dashboard = ["fastapi>=0.100", "uvicorn>=0.23"]
+torch = ["torch>=2.0"]
+all = ["pyarrow>=12", "fastapi>=0.100", "uvicorn>=0.23"]
+dev = [
+  "pytest>=7",
+  "pytest-cov>=4",
+  "ruff>=0.4",
+  "httpx>=0.24",
+  "pyarrow>=12",
+  "fastapi>=0.100",
+  "uvicorn>=0.23",
+]
+
+[project.scripts]
+datasentry = "datasentry.cli.main:app"
+
+[project.urls]
+Homepage = "https://github.com/Priyansu0/datasentry"
+Documentation = "https://github.com/Priyansu0/datasentry/tree/main/docs"
+Issues = "https://github.com/Priyansu0/datasentry/issues"
+Changelog = "https://github.com/Priyansu0/datasentry/blob/main/CHANGELOG.md"
+
+[tool.hatch.build.targets.sdist]
+include = ["datasentry", "tests", "README.md", "LICENSE", "CHANGELOG.md", "pyproject.toml"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["datasentry"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.coverage.run]
+source = ["datasentry"]
+omit = ["datasentry/__main__.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+ignore = ["E501", "B008", "UP007", "SIM108"]

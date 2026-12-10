@@ -1,0 +1,30 @@
+name: Bug report
+description: Something is wrong or a check gives a false result
+labels: [bug, triage]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include the command or code you ran and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: A small, non-sensitive dataset or code that generates one. Please do not upload private data.
+      render: python
+  - type: textarea
+    id: output
+    attributes:
+      label: Output / traceback
+      description: Run with DATASENTRY_DEBUG=1 to get the full traceback.
+      render: shell
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      placeholder: "datasentry 1.0.0, Python 3.12, pandas 2.2, OS"
+    validations:
+      required: true
