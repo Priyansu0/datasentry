@@ -3,134 +3,127 @@
 </p>
 
 <p align="center">
-  <b>Find quality problems, leakage and drift in ML datasets, before they reach your model.</b>
+  <b>Find, explain and fix problems in machine-learning data before they reach your model.</b><br>
+  Quality issues · leakage · mislabelled rows · personal data · drift · LLM fine-tuning files
 </p>
 
 <p align="center">
   <a href="https://github.com/Priyansu0/datasentry/actions/workflows/ci.yml"><img src="https://github.com/Priyansu0/datasentry/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/Priyansu0/datasentry/actions/workflows/ci.yml"><img src="https://github.com/Priyansu0/datasentry/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python 3.10+">
   <a href="https://github.com/Priyansu0/datasentry/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/runs-100%25%20locally-success" alt="Runs locally">
 </p>
 
 ```bash
 pip install "datasentry @ git+https://github.com/Priyansu0/datasentry"
-datasentry inspect ./my-dataset
+datasentry demo                      # see it work on sample data in 10 seconds
+datasentry inspect your-data.csv     # then point it at your own
 ```
-
-DataSentry reads your dataset, profiles every column, runs more than 60 checks, and writes an HTML report. Each finding comes with an explanation and a suggested fix. **It runs entirely on your machine.** Nothing is uploaded anywhere.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Priyansu0/datasentry/main/docs/assets/terminal.svg" alt="datasentry inspect output in a terminal" width="820">
 </p>
 
-## Why
+## Why this matters
 
-Most model bugs are data bugs. A test set that overlaps the training set, a column that encodes the label, or `-999` used as "unknown" will each give you a model that scores well in evaluation and fails in production. DataSentry finds these problems automatically and tells you how sure it is about each one:
+Most model failures are data failures, and they are silent. Nothing crashes when:
 
-- **confirmed** findings are facts about the data (87 test rows also appear in train).
-- **suspected** findings are patterns that need a human to judge (this feature predicts the label almost perfectly; is it available at prediction time?).
+- the test set shares rows with the training set, so your accuracy is inflated;
+- a column like `collections_status` quietly encodes the label you are predicting;
+- `-999` means "unknown", but the model treats it as a real age;
+- 2% of your labels are simply wrong;
+- customer emails and phone numbers end up in a training set, or in a model's answers;
+- next month's data arrives with a renamed column, a new category or prices in cents instead of euros.
 
-## What it checks
+Each of these gives you a model that looks good in evaluation and fails in production. DataSentry checks for all of them in one command, explains every finding in plain language, and says how sure it is:
 
-| Area | Examples |
-|---|---|
-| **Completeness** | missing values, empty columns, unlabeled rows, placeholders like `"N/A"`, `"?"`, `-999`, mostly empty rows |
-| **Uniqueness** | duplicate rows, rows duplicated apart from an ID, copied columns, duplicate images |
-| **Validity** | mixed types, numbers or dates stored as text, constant columns, extreme values, `inf`, corrupt or tiny images, exported index columns |
-| **Consistency** | `"Paris"` vs `"paris "`, identical rows with conflicting labels, schema or type differences between splits, unseen categories, mixed image colour modes |
-| **Balance** | class imbalance, rare classes, label shift between splits, classes missing from a split |
-| **Leakage** | train/test overlap (exact and perceptual for images), same customer or patient in several splits, features that predict the target almost perfectly, target-named columns, data sorted by label, test period overlapping training |
+- **confirmed** findings are facts about the data ("87 test rows also appear in train");
+- **suspected** findings are patterns that need a human decision ("this column predicts the label almost perfectly; is it available at prediction time?").
 
-Run `datasentry detectors` to list every check. See [docs/detectors.md](https://github.com/Priyansu0/datasentry/blob/main/docs/detectors.md) for the full catalogue with issue codes.
+**Your data never leaves your machine.** There is no account, no upload and no telemetry, and personal data is masked in every report so reports are safe to share.
 
-## Supported data
+## What you can do with it
 
-| Kind | Formats |
-|---|---|
-| Tabular | CSV, TSV, Excel (`.xlsx`, `.xls`), Parquet, Feather, JSON, JSON Lines |
-| Splits | a folder with `train.csv` / `valid.csv` / `test.csv` (any supported format), `train/` `test/` sub-folders, or Excel sheets named `train` / `test` |
-| Images | folders laid out as `class/img.jpg` or `split/class/img.jpg` (JPEG, PNG, BMP, GIF, WebP, TIFF) |
-| In memory | pandas or polars DataFrames, dicts of DataFrames, PyTorch / NumPy map-style datasets |
+### 1. Inspect any dataset
 
-## The report
+```bash
+datasentry inspect data.csv                      # a table
+datasentry inspect ./data --target label         # train/valid/test splits
+datasentry inspect ./images                      # image classification folders
+datasentry inspect chat.jsonl                    # LLM fine-tuning conversations
+datasentry inspect "shop.db::orders"             # a SQLite table
+datasentry inspect https://example.com/data.csv  # a file on the web
+datasentry inspect hf://imdb                     # a Hugging Face dataset
+```
 
-Every inspection writes a single HTML file containing:
-- a quality score with a transparent breakdown;
-- each issue, with why it matters and a code snippet to fix it;
-- column statistics, distributions, missing values and correlations;
-- for images, class balance and image dimensions.
+You get a terminal summary and a self-contained HTML report with a quality score, every issue with its explanation and fix, column statistics and charts.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Priyansu0/datasentry/main/docs/assets/report.png" alt="HTML report: score, summary and issues" width="820">
 </p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/Priyansu0/datasentry/main/docs/assets/report-charts.png" alt="HTML report: charts" width="820">
-</p>
-
-## Quick start
-
-### Command line
+### 2. Fix it automatically, and see exactly what changed
 
 ```bash
-datasentry inspect data.csv                       # summary + datasentry-report.html
-datasentry inspect ./data --target label --open   # folder of splits, open the report
-datasentry inspect ./images                       # image classification folders
-datasentry compare v1.parquet v2.parquet          # what changed between versions?
-datasentry check ./data --min-score 80            # quality gate: exit 1 on failure
-datasentry report data.csv -f json -o report.json # machine-readable report
-datasentry dashboard                              # local web UI
+datasentry fix customers.csv
 ```
 
-### Python
+```
+Applied 5 safe fixes
+  ✓ Drop constant column 'region_code'
+  ✓ Turn placeholders 'unknown' in 'referral' into missing values
+  ✓ Unify 2 spellings in 'country'
+  ✓ Convert 'signup_date' to dates
+  ✓ Remove 80 exact duplicate rows
 
-```python
-import datasentry
+Needs your decision (4)
+▲ Column 'age' may use -999 as a missing-value code (re-run with --include-suspected to apply)
+...
+Score 61 → 79 (+18)
 
-report = datasentry.inspect("./data", target="label")
-
-print(report.score, report.grade)          # 72.4 C
-for issue in report.critical:
-    print(issue.title, "→", issue.suggestion)
-
-report.to_html("report.html")
-report.to_json("report.json")
-
-# In a training script: stop early if the data is bad
-report.check(min_score=80, fail_on=["critical"])     # raises QualityGateError
-
-# pandas
-df.datasentry.inspect(target="churned")
-
-# Compare versions
-diff = datasentry.compare("customers_v1.csv", "customers_v2.csv")
-print(diff.drifted_columns, diff.new_issues)
+Cleaned data: customers.clean.csv
+Script:       customers.clean.py  (review it, commit it, re-run it on new data)
 ```
 
-### PyTorch
+**Why it matters:** cleaning by hand is slow and undocumented. `fix` only makes mechanical, safe changes, never touches labels or anything that needs judgement, and writes a plain pandas script that reproduces every step, so the cleaning is reviewable and repeatable.
 
-```python
-from datasentry.integrations.pytorch import check_before_training
+### 3. Protect personal data
 
-check_before_training(train_dataset, min_score=80, max_samples=5_000)
+DataSentry finds email addresses, payment card numbers (Luhn-checked), IBANs (checksum-validated), US Social Security numbers, phone numbers and IP addresses, both in dedicated columns and buried in free text, and flags columns whose names suggest sensitive data (`date_of_birth`, `passport`, `api_key`, ...).
+
+**Why it matters:** models memorise their training data, and sharing personal data can break GDPR, CCPA or HIPAA. Finding it before training or sharing is far cheaper than finding it afterwards.
+
+### 4. Find mislabelled rows
+
+```
+▲ 8 rows may be mislabelled
+  Row 163 is labelled 'setosa', but 10 of its 10 nearest neighbours are 'virginica'.
 ```
 
-This checks for samples that fail to load, NaN/Inf values, inconsistent shapes, dtypes and value scales, duplicates, and label balance. Read more in [docs/pytorch.md](https://github.com/Priyansu0/datasentry/blob/main/docs/pytorch.md).
+Each row's label is compared with its nearest neighbours, with features weighted by how well they predict the label. The check stays silent when the features cannot predict the label reliably, so it does not flag noise. In tests it finds over 90% of deliberately flipped labels with over 90% precision, and reports nothing on clean data.
 
-## Compare dataset versions
+**Why it matters:** even a few percent of wrong labels measurably lowers accuracy and makes your test score untrustworthy.
 
-`datasentry compare old new` reports removed and added columns, type changes, distribution drift per column (PSI and Kolmogorov–Smirnov), new categories, label shift, and which quality issues are new or resolved. For image folders it also reports images added, removed or moved to another class.
+### 5. Check text and LLM fine-tuning data
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/Priyansu0/datasentry/main/docs/assets/compare.png" alt="Comparison report" width="820">
-</p>
+For text columns: near-duplicate texts, leftover HTML, garbled encoding (`Ã©`, `â€™`), near-empty and extremely long texts. For chat files in the OpenAI `messages` or ShareGPT format: empty messages, unknown roles, conversations without an assistant reply or ending on the user, and duplicates. Across splits: **test prompts that also appear in training data** (benchmark contamination).
 
-## Quality gates in CI
+### 6. Guard production data with a contract
+
+```bash
+datasentry baseline train.csv                         # record what good data looks like
+datasentry check todays_batch.csv --baseline datasentry.baseline.json --fail-on critical
+```
+
+The check fails when a column disappears or changes type, values fall outside the trained range, new categories appear, missing values jump, or distributions drift.
+
+**Why it matters:** models assume tomorrow's data looks like their training data. When it doesn't, predictions degrade without any error. Run this in your pipeline, a cron job or CI, and you hear about it first.
+
+### 7. Stop bad data in CI
 
 ```yaml
 # .github/workflows/data.yml
-- uses: Priyansu0/datasentry@v1
+- uses: Priyansu0/datasentry@main
   with:
     path: data/
     target: label
@@ -138,33 +131,82 @@ This checks for samples that fail to load, NaN/Inf values, inconsistent shapes, 
     fail-on: critical
 ```
 
-The action writes a summary to the job page and uploads the HTML report as an artifact. See [docs/github-actions.md](https://github.com/Priyansu0/datasentry/blob/main/docs/github-actions.md). Exit codes for `datasentry check`: `0` passed, `1` failed the gate, `2` error.
+The job fails on bad data, writes a summary to the job page and uploads the HTML report. Exit codes for `datasentry check`: `0` passed, `1` failed, `2` error.
 
-## Dashboard
+### 8. Compare dataset versions
 
 ```bash
-pip install "datasentry[dashboard] @ git+https://github.com/Priyansu0/datasentry"
-datasentry dashboard ./data
+datasentry compare v1.parquet v2.parquet
 ```
 
-A local web UI to run inspections and comparisons, browse history, and open full reports. It binds to `127.0.0.1` by default.
+Removed and added columns, type changes, per-column drift (PSI and Kolmogorov–Smirnov), new categories, label shift, and which issues are new or resolved.
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/Priyansu0/datasentry/main/docs/assets/dashboard.png" alt="Dashboard" width="820">
-</p>
+## Python
+
+```python
+import datasentry
+
+report = datasentry.inspect("data.csv", target="label")
+print(report.score, report.grade)            # 72.4 C
+for issue in report.critical:
+    print(issue.title, "→", issue.suggestion)
+report.to_html("report.html")
+
+# In a training script: refuse to train on bad data
+report.check(min_score=80, fail_on=["critical"])          # raises QualityGateError
+
+# Clean it
+result = datasentry.fix("data.csv")
+result.df                                                  # the cleaned DataFrame
+print(result.script(output="clean.csv"))                   # the reproducible script
+
+# Data contracts
+datasentry.create_baseline("train.csv").save("baseline.json")
+datasentry.inspect("new_batch.csv", baseline="baseline.json")
+
+# pandas, Hugging Face and PyTorch
+df.datasentry.inspect(target="churned")
+datasentry.inspect(load_dataset("imdb"))                   # a DatasetDict works directly
+from datasentry.integrations.pytorch import check_before_training
+check_before_training(train_dataset, min_score=80)
+```
+
+## Everything it checks
+
+97 distinct issue types in these areas:
+
+| Area | Examples |
+|---|---|
+| **Completeness** | missing values, empty columns, unlabelled rows, placeholders like `"N/A"` or `-999`, near-empty texts |
+| **Uniqueness** | duplicate rows, rows duplicated apart from an ID, copied columns, duplicate and near-duplicate texts, images and conversations |
+| **Validity** | mixed types, numbers or dates stored as text, constant columns, extreme values, `inf`, corrupt or tiny images, HTML and broken encoding in text, **mislabelled rows**, malformed chat conversations |
+| **Consistency** | `"Paris"` vs `"paris "`, conflicting labels, schema differences between splits, unseen categories, **contract violations and drift against a baseline** |
+| **Balance** | class imbalance, rare classes, label shift, classes missing from a split |
+| **Leakage** | train/test overlap (exact, perceptual for images, normalised for text), shared customers or patients across splits, features that predict the target, data sorted by label, overlapping time periods |
+| **Privacy** | emails, card numbers, IBANs, SSNs, phone numbers, IP addresses, personal data in free text, sensitive column names |
+
+Run `datasentry detectors` for the list, or read the [full catalogue](https://github.com/Priyansu0/datasentry/blob/main/docs/detectors.md).
+
+## Supported data
+
+| Source | How |
+|---|---|
+| Files | CSV, TSV, Excel, Parquet, Feather, JSON, JSON Lines |
+| Splits | `train.csv` / `valid.csv` / `test.csv`, `train/` `test/` folders, Excel sheets or SQLite tables named `train` / `test` |
+| Images | `class/img.jpg` or `split/class/img.jpg` (JPEG, PNG, BMP, GIF, WebP, TIFF) |
+| Databases | SQLite files (`data.db::table`); any SQLAlchemy URL (`postgresql://host/db::table`) |
+| Remote | `https://` URLs (downloaded to a temporary file, then deleted); `hf://` Hugging Face datasets |
+| In memory | pandas or polars DataFrames, dicts of DataFrames, Hugging Face `Dataset`/`DatasetDict`, PyTorch and NumPy datasets |
 
 ## Configuration
 
-`datasentry init` writes a commented `datasentry.toml`. You can also use `[tool.datasentry]` in `pyproject.toml`:
+`datasentry init` writes a commented `datasentry.toml` (or use `[tool.datasentry]` in `pyproject.toml`):
 
 ```toml
 target = "label"
 id_columns = ["customer_id"]
 ignore = ["outliers.*", "missing.high:notes"]   # silence findings you have reviewed
-
-[thresholds]
-missing_warning = 0.05
-imbalance_critical = 20
+baseline = "datasentry.baseline.json"           # always check against a contract
 
 [gate]
 min_score = 80
@@ -173,52 +215,79 @@ fail_on = ["critical"]
 
 ## How the score works
 
-The score starts at 100. Each issue subtracts 20 (critical), 6 (warning) or 1 (info, capped at 5 in total). Suspected findings count 0.6×, and the penalty scales with the share of affected rows. Every report lists the exact penalty of each issue, so the number is never a black box. See [docs/scoring.md](https://github.com/Priyansu0/datasentry/blob/main/docs/scoring.md).
+The score starts at 100. Each issue subtracts 20 (critical), 6 (warning) or 1 (info, capped at 5 in total). Suspected findings count 0.6×, and the penalty grows with the share of affected rows. Every report lists the exact penalty of each issue, so the number is never a black box. See [scoring](https://github.com/Priyansu0/datasentry/blob/main/docs/scoring.md).
+
+## Dashboard
+
+```bash
+pip install "datasentry[dashboard] @ git+https://github.com/Priyansu0/datasentry"
+datasentry dashboard
+```
+
+A local web interface to run inspections and comparisons, browse history and open reports. It listens on `127.0.0.1` only.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Priyansu0/datasentry/main/docs/assets/dashboard.png" alt="Dashboard" width="820">
+</p>
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    A[Path / DataFrame / Dataset] --> B[Loader]
+    A[File / folder / URL / database / DataFrame] --> B[Loader]
     B --> C[Profiler]
     C --> D[Detectors<br/>independent plug-ins]
+    X[Baseline] --> D
     D --> E[Scoring]
-    E --> F[Report model]
-    F --> G[HTML]
-    F --> H[JSON]
-    F --> I[Markdown / terminal]
-    F --> J[Quality gate]
-    F --> K[Dashboard API]
+    E --> R[Redaction]
+    R --> F[Report]
+    F --> G[HTML / JSON / Markdown]
+    F --> H[Quality gate]
+    F --> I[Fixer + script]
+    F --> J[Dashboard]
 ```
 
-Each detector is a small, independent class. Adding a check takes about 20 lines; see [docs/writing-detectors.md](https://github.com/Priyansu0/datasentry/blob/main/docs/writing-detectors.md). Third-party packages can ship detectors through the `datasentry.detectors` entry point.
+Each detector is a small, independent class; a broken one is reported and skipped, never crashing the run. Adding your own takes about 20 lines; see [writing detectors](https://github.com/Priyansu0/datasentry/blob/main/docs/writing-detectors.md).
 
 ## Performance
 
-These figures come from `benchmarks/bench_inspect.py` on an Apple-silicon laptop (Python 3.13, pandas 3.1), using 21 mixed-type columns:
+Measured with `benchmarks/bench_inspect.py` on an Apple-silicon laptop (Python 3.13, pandas 3.1), 21 mixed-type columns, all checks enabled:
 
 | Rows | Time |
 |---:|---:|
-| 10,000 | 0.2 s |
-| 100,000 | 1.5 s |
-| 1,000,000 | 8.6 s |
+| 10,000 | 0.3 s |
+| 100,000 | 1.7 s |
+| 1,000,000 | 9.1 s |
 
-Your numbers will differ. Run the benchmark on your own hardware. For very large files, `--sample N` reads only the first N rows.
+Expensive checks (label errors, privacy) work on samples, so they stay fast on large data. Your numbers will differ; run the benchmark on your own hardware. `--sample N` reads only the first N rows of very large files.
+
+## Documentation
+
+[Getting started](https://github.com/Priyansu0/datasentry/blob/main/docs/getting-started.md) ·
+[Fixing data](https://github.com/Priyansu0/datasentry/blob/main/docs/fixing.md) ·
+[Privacy](https://github.com/Priyansu0/datasentry/blob/main/docs/privacy-checks.md) ·
+[Data contracts](https://github.com/Priyansu0/datasentry/blob/main/docs/contracts.md) ·
+[Text & LLM data](https://github.com/Priyansu0/datasentry/blob/main/docs/text-and-llm.md) ·
+[Data sources](https://github.com/Priyansu0/datasentry/blob/main/docs/data-sources.md) ·
+[CLI](https://github.com/Priyansu0/datasentry/blob/main/docs/cli.md) ·
+[Python API](https://github.com/Priyansu0/datasentry/blob/main/docs/python-sdk.md) ·
+[CI](https://github.com/Priyansu0/datasentry/blob/main/docs/github-actions.md) ·
+[Tutorials](https://github.com/Priyansu0/datasentry/blob/main/docs/tutorials/01-first-inspection.md)
 
 ## Roadmap
 
-- [x] Tabular, image and PyTorch inspection, comparison, quality gates, dashboard (v1.0)
+- [x] Tabular, image and PyTorch inspection, comparison, quality gates, dashboard (1.0)
+- [x] Automatic fixes, privacy scan, label errors, text and LLM checks, data contracts, databases, URLs and Hugging Face (1.1)
+- [ ] Publish to PyPI under a free name
 - [ ] Audio and time-series datasets
-- [ ] Polars-native engine for out-of-core datasets
-- [ ] Text-dataset checks (near-duplicate documents, language mix, PII patterns)
-- [ ] Hugging Face `datasets` integration
-- [ ] Richer React dashboard with saved projects
+- [ ] Polars-native engine for out-of-core data
+- [ ] Scheduled monitoring with history in the dashboard
 
-Ideas and votes are welcome in [GitHub Discussions](https://github.com/Priyansu0/datasentry/discussions).
+Ideas are welcome in [GitHub Discussions](https://github.com/Priyansu0/datasentry/discussions).
 
 ## Contributing
 
-Contributions are very welcome. Good first issues are labelled [`good first issue`](https://github.com/Priyansu0/datasentry/labels/good%20first%20issue). Read [CONTRIBUTING.md](https://github.com/Priyansu0/datasentry/blob/main/CONTRIBUTING.md) to set up a dev environment (about two minutes). A new detector is a great first PR.
+Contributions are welcome. Read [CONTRIBUTING.md](https://github.com/Priyansu0/datasentry/blob/main/CONTRIBUTING.md) to set up a development environment in about two minutes. A new detector makes a great first pull request.
 
 ## License
 

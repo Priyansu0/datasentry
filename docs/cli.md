@@ -6,7 +6,10 @@ datasentry [--version] COMMAND [OPTIONS]
 
 | Command | What it does |
 |---|---|
-| `inspect PATH` | Print a summary and write an HTML report (default `datasentry-report.html`). |
+| `demo [DIR]` | Create sample datasets with known problems and inspect one. The fastest way to see what DataSentry does. |
+| `inspect PATH` | Print a summary and write an HTML report (default `datasentry-report.html`). PATH can be a file, folder, SQLite file, URL or `hf://` dataset; see [Data sources](data-sources.md). |
+| `fix PATH` | Apply safe fixes; write `<name>.clean.<ext>` and a `<name>.clean.py` script. See [Fixing data](fixing.md). |
+| `baseline PATH` | Save a data contract (`datasentry.baseline.json`) to check future data against. See [Data contracts](contracts.md). |
 | `report PATH` | Write a report without the terminal summary. `-f html\|json\|markdown`. |
 | `compare OLD NEW` | Compare two versions; writes `datasentry-compare.html`. |
 | `check PATH` | Quality gate for CI. Exit `0` pass, `1` fail, `2` error. |
@@ -29,6 +32,16 @@ datasentry [--version] COMMAND [OPTIONS]
 | `--offline` | inspect, report, compare | Embed plotly.js so the HTML works without internet (≈4 MB larger). |
 | `--open` | inspect, report | Open the HTML report in a browser. |
 | `--no-report` | inspect, compare | Don't write HTML. |
+| `-b, --baseline FILE` | inspect, report, check | Also check the data against a baseline. |
+
+## `fix` options
+
+| Option | Meaning |
+|---|---|
+| `-o, --output FILE` | Cleaned data; the extension picks the format (`.csv`, `.parquet`, `.xlsx`, `.json`, ...). |
+| `-s, --script FILE` | Where to write the reproducible pandas script. |
+| `--include-suspected` | Also apply fixes for suspected issues (numeric placeholders like `-999`). |
+| `--dry-run` | Show what would change; write nothing. |
 
 ## `check` options
 

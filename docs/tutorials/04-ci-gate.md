@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - uses: Priyansu0/datasentry@v1
+      - uses: Priyansu0/datasentry@main   # or pin a commit SHA
         with:
           path: data/
 ```

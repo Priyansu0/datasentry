@@ -6,6 +6,33 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-11
+
+### Added
+- **`datasentry fix`** and `datasentry.fix()`: apply safe, mechanical fixes (duplicates, placeholders, inconsistent spellings, numbers and dates stored as text, empty and constant columns, `inf`) and write a standalone pandas script that reproduces every change. Judgement calls are listed, never applied.
+- **Personal data checks** (`privacy.*`): emails, Luhn-verified card numbers, checksum-verified IBANs, US SSNs, phone numbers, IP addresses, personal data inside free text, and sensitive column names.
+- **Redaction**: personal data is masked in every report by default (`redact = false` to turn off).
+- **Label errors** (`labels.suspected_errors`): rows whose label disagrees with their nearest neighbours, using relevance-weighted features; silent when features cannot predict the label.
+- **Text checks** (`text.*`): near-duplicate texts, leftover HTML, broken encoding, near-empty and extremely long texts.
+- **Chat fine-tuning checks** (`chat.*`) for the OpenAI `messages` and ShareGPT formats.
+- **Text contamination** between splits (`leakage.text_overlap`).
+- **Data contracts**: `datasentry baseline`, `--baseline` on `inspect`/`report`/`check`, `create_baseline()` and `contract.*` checks for missing columns, type changes, range violations, unseen categories, missing-value spikes and drift.
+- **Data sources**: SQLite files and tables (`data.db::table`), SQLAlchemy database URLs, `https://` URLs, Hugging Face datasets (`hf://name`) and `DatasetDict` objects.
+- **`datasentry demo`**: sample datasets with planted problems and a first report in seconds. Sample data now includes support tickets with personal data, a chat fine-tuning file and a table with flipped labels.
+- "Next step" hint after `inspect` when issues can be fixed automatically.
+- Documentation: fixing, personal data, data contracts, text and LLM data, data sources.
+
+### Changed
+- `types.inconsistent_categories` now maps every variant to the most common spelling instead of lower-casing.
+- `missing.sentinel` records the sentinel value in `details`.
+- The single-feature `purity()` helper moved to `datasentry.core.stats` so detectors stay independent.
+- Benchmarks re-measured with all checks enabled.
+
+### Fixed
+- CLI crash on Windows when output goes to a pipe with a non-UTF-8 encoding.
+- Install hints were missing their `[extra]` because Rich parsed it as markup.
+- Singular/plural wording in several issue titles.
+
 ## [1.0.0] — 2026-12-10
 
 ### Added

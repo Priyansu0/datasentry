@@ -42,6 +42,27 @@ Issue codes are stable and can be used in `ignore`, `--ignore` and `--forbid`. S
 | `structure.index_column` | structure | warning | C | `Unnamed: 0`, a saved pandas index |
 | `structure.column_names` | structure | info | C | whitespace or line breaks in column names |
 | `correlation.redundant` | correlation | info | C | \|Spearman\| ≥ 0.98 between two features |
+| `labels.suspected_errors` | label_errors | warning | S | rows whose label almost none of their nearest neighbours share; only reported when the features predict the label with ≥ 75% balanced accuracy |
+| `privacy.email` | privacy | warning | C | a column of email addresses |
+| `privacy.card` | privacy | critical | C | payment card numbers (Luhn checksum verified) |
+| `privacy.iban` | privacy | critical | C | bank account numbers (IBAN checksum verified) |
+| `privacy.ssn` | privacy | critical | S | US Social Security numbers (format only) |
+| `privacy.phone` | privacy | warning | S | phone numbers |
+| `privacy.ip` | privacy | warning | C | IPv4 addresses |
+| `privacy.in_text` | privacy | warning / critical | C / S | personal data inside free text |
+| `privacy.sensitive_columns` | privacy | info / warning | S | column names such as `date_of_birth`, `passport`, `api_key` |
+| `text.duplicates` | text_quality | warning | C | repeated texts, also ignoring case, spacing and punctuation |
+| `text.html` | text_quality | warning | C | HTML tags or entities left in text |
+| `text.encoding` | text_quality | warning | C | garbled characters (`Ã©`, `â€™`) from a wrong encoding |
+| `text.too_short` | text_quality | warning | C | texts under 3 characters |
+| `text.too_long` | text_quality | info | C | texts over 20× the median length (and 5,000 characters) |
+| `chat.unparsed` | chat_format | warning | C | values in a chat column that are not valid conversations |
+| `chat.empty_message` | chat_format | warning | C | a message with no text |
+| `chat.invalid_role` | chat_format | warning | C | roles other than system / user / assistant / tool |
+| `chat.no_assistant_reply` | chat_format | critical | C | nothing for the model to learn from |
+| `chat.ends_with_user` | chat_format | warning | C | the last turn is never trained on |
+| `chat.turn_order` | chat_format | info | C | two user or assistant turns in a row |
+| `chat.duplicates` | chat_format | warning | C | identical conversations |
 
 ## Tabular: across splits
 
@@ -58,6 +79,21 @@ These run when the dataset has recognisable train/validation/test splits.
 | `splits.unseen_categories` | warning / info | C | categories in test that never occur in train |
 | `splits.feature_shift` | warning | S | feature distributions differ significantly (PSI ≥ 0.25) |
 | `splits.label_shift` | warning | C | class proportions differ between splits |
+| `leakage.text_overlap` | critical | C | the same text (ignoring case and punctuation) in train and another split, although the rows differ |
+
+## Data contracts
+
+These run when you pass a baseline (`--baseline FILE`, `baseline=` in Python or in `datasentry.toml`). See [Data contracts](contracts.md).
+
+| Code | Usual severity | | What it means |
+|---|---|---|---|
+| `contract.missing_column` | critical | C | a column in the baseline is missing |
+| `contract.type_changed` | critical | C | a column's type changed (e.g. number → text) |
+| `contract.missing_increase` | warning | C | missing values rose well above the baseline |
+| `contract.out_of_range` | warning / info | C | values outside the baseline range (plus a 10% margin) |
+| `contract.unseen_categories` | warning / info | C | categories the baseline never saw |
+| `contract.drift` | warning / info | S | distribution moved away from the baseline (PSI ≥ 0.10 / 0.25) |
+| `contract.new_column` | info | C | a column the baseline does not have |
 
 ## Images
 

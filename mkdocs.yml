@@ -25,6 +25,11 @@ nav:
       - 3. Catching leakage: tutorials/03-leakage.md
       - 4. A quality gate in CI: tutorials/04-ci-gate.md
   - Guides:
+      - Fixing data: fixing.md
+      - Personal data checks: privacy-checks.md
+      - Data contracts: contracts.md
+      - Text and LLM data: text-and-llm.md
+      - Data sources: data-sources.md
       - Command line: cli.md
       - Python SDK: python-sdk.md
       - Configuration: configuration.md

@@ -16,6 +16,8 @@ id_columns = ["customer_id"]             # used for entity-leakage checks
 disable = ["correlation"]                # detector names (see `datasentry detectors`)
 ignore = ["outliers.*", "missing.high:middle_name"]
 sample_rows = 500000
+redact = true                            # mask personal data in reports (default)
+baseline = "datasentry.baseline.json"    # also check against a data contract
 
 [thresholds]
 missing_warning = 0.05       # fraction missing that is a warning

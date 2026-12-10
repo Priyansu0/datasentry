@@ -61,8 +61,18 @@ datasentry inspect images/
 ## Try the examples
 
 ```bash
+datasentry demo                                     # sample data + a first report, in seconds
+```
+
+or generate the samples into `examples/data` and explore them one by one:
+
+```bash
 python examples/generate_datasets.py
 datasentry inspect examples/data/customers.csv     # messy table
+datasentry fix examples/data/customers.csv         # ... and clean it
+datasentry inspect examples/data/support_tickets.csv   # personal data in text
+datasentry inspect examples/data/chat_finetune.jsonl   # LLM fine-tuning file
+datasentry inspect examples/data/flowers_noisy.csv     # mislabelled rows
 datasentry inspect examples/data/loans             # leaky train/test split
 datasentry inspect examples/data/shapes            # broken image dataset
 datasentry compare examples/data/customers.csv examples/data/customers_v2.csv

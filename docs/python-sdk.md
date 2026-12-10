@@ -63,6 +63,31 @@ report.check(forbid=["leakage.*"], max_missing_fraction=0.2)
 report.check(datasentry.GateConfig(min_score=90, fail_on=[]))
 ```
 
+## Fixing data
+
+```python
+result = datasentry.fix("data.csv", target="label")      # or a DataFrame
+result.df                    # cleaned DataFrame
+result.actions               # FixAction(code, title, script, columns, changed, confidence)
+result.needs_review          # issues that need a decision
+result.before.score, result.after.score
+result.save("clean.parquet", script="clean.py")
+```
+
+See [Fixing data](fixing.md).
+
+## Data contracts
+
+```python
+baseline = datasentry.create_baseline("train.csv", target="label")
+baseline.save("datasentry.baseline.json")
+baseline = datasentry.Baseline.load("datasentry.baseline.json")
+
+report = datasentry.inspect("new.csv", baseline=baseline)   # a Baseline, dict or path
+```
+
+See [Data contracts](contracts.md).
+
 ## Comparing versions
 
 ```python
