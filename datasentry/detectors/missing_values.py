@@ -173,6 +173,7 @@ class MissingValuesDetector(Detector):
                             suggestion=f"If {sentinel} means 'unknown', replace it with a missing value.",
                             fix_code=f"df[{col!r}] = df[{col!r}].replace({sentinel}, np.nan)",
                             columns=[col], affected_rows=hits, affected_fraction=hits / n,
+                            details={"value": sentinel},
                         ))
                         break
         return issues

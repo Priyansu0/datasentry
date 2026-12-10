@@ -188,6 +188,13 @@ class DataTypesDetector(Detector):
             return []
         affected = int(values.isin([v for group in variants for v in group]).sum())
         examples = [" / ".join(repr(v) for v in group[:4]) for group in variants.head(5)]
+        counts = values.value_counts()
+        mapping: dict[str, str] = {}
+        for group in variants:
+            # The most frequent spelling wins; ties go to the tidiest (stripped) form.
+            best = max(group, key=lambda v: (counts.get(v, 0), v == v.strip(), -len(v)))
+            canonical = " ".join(best.split())
+            mapping.update({v: canonical for v in group if v != canonical})
         return [self.issue(
             "types.inconsistent_categories",
             f"Column '{col}' spells the same category in different ways",
@@ -200,8 +207,8 @@ class DataTypesDetector(Detector):
             ),
             why="The model sees 'Male', 'male' and 'male ' as three unrelated categories, "
             "which splits their statistics and adds noise.",
-            suggestion="Normalise case and whitespace.",
-            fix_code=f"df[{col!r}] = df[{col!r}].str.strip().str.lower()",
+            suggestion="Map every variant to one spelling.",
+            fix_code=f"df[{col!r}] = df[{col!r}].replace({mapping!r})",
             columns=[col], affected_rows=affected, affected_fraction=affected / ctx.n,
-            examples=examples,
+            examples=examples, details={"mapping": mapping},
         )]

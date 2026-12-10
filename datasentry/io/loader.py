@@ -269,6 +269,108 @@ def _order_splits(splits: dict[str, Any]) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------- public
+# ---------------------------------------------------------------------------- other sources
+SQLITE_EXTENSIONS = {".db", ".sqlite", ".sqlite3"}
+_DB_URL = re.compile(r"^[a-z][a-z0-9+]*://", re.I)
+
+
+def _from_frames(frames: dict[str, pd.DataFrame], name: str, source: str) -> TabularDataset:
+    ds = load(frames, name=name)
+    assert isinstance(ds, TabularDataset)
+    ds.source = source
+    return ds
+
+
+def _load_sqlite(path: Path, table: str | None, *, name: str | None, sample_rows: int | None) -> TabularDataset:
+    import sqlite3
+
+    limit = f" LIMIT {int(sample_rows)}" if sample_rows else ""
+    with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as conn:
+        tables = [r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%'"
+        )]
+        if table:
+            if table not in tables:
+                raise DatasetLoadError(f"Table '{table}' not found in {path.name}.",
+                                       hint="Tables: " + ", ".join(tables))
+            chosen = [table]
+        elif len(tables) == 1 or all(canonical_split(t) for t in tables):
+            chosen = tables
+        else:
+            raise DatasetLoadError(
+                f"{path.name} has {len(tables)} tables; say which one to inspect.",
+                hint=f"For example: datasentry inspect '{path}::{tables[0] if tables else 'table'}'. "
+                "Tables: " + ", ".join(tables[:20]),
+            )
+        if not chosen:
+            raise DatasetLoadError(f"{path.name} contains no tables.")
+        frames = {t: pd.read_sql_query(f'SELECT * FROM "{t}"{limit}', conn) for t in chosen}
+    return _from_frames(frames, name or (table or path.stem), f"{path}" + (f"::{table}" if table else ""))
+
+
+def _load_remote(source: str, *, name: str | None, sample_rows: int | None) -> Dataset | None:
+    """URLs, Hugging Face datasets and database URLs; None if ``source`` is a local path."""
+    if source.startswith(("http://", "https://")):
+        import shutil
+        import tempfile
+        import urllib.parse
+        import urllib.request
+
+        filename = Path(urllib.parse.urlparse(source).path).name or "download.csv"
+        tmp = Path(tempfile.mkdtemp(prefix="datasentry-"))
+        try:
+            target = tmp / filename
+            try:
+                with urllib.request.urlopen(source, timeout=60) as resp, open(target, "wb") as fh:  # noqa: S310
+                    shutil.copyfileobj(resp, fh)
+            except OSError as exc:
+                raise DatasetLoadError(f"Could not download {source}: {exc}") from exc
+            if target.suffix.lower() not in TABULAR_EXTENSIONS:
+                raise UnsupportedFormatError(f"Cannot tell the file type of {source}.",
+                                             hint="Use a URL that ends in .csv, .parquet, .json, .xlsx ...")
+            ds = load(target, name=name or target.stem, sample_rows=sample_rows)
+            ds.source = source
+            return ds
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    if source.startswith("hf://"):
+        try:
+            from datasets import load_dataset  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise DatasetLoadError("Hugging Face datasets need the 'datasets' package.",
+                                   hint="pip install datasets") from exc
+        ref = source[5:]
+        repo, _, config_name = ref.partition("::")
+        try:
+            data = load_dataset(repo, config_name or None)
+        except Exception as exc:  # noqa: BLE001 - surface the library's message
+            raise DatasetLoadError(f"Could not load Hugging Face dataset '{repo}': {exc}") from exc
+        if hasattr(data, "items"):
+            frames = {k: v.to_pandas() for k, v in data.items()}
+        else:
+            frames = {"data": data.to_pandas()}
+        if sample_rows:
+            frames = {k: v.head(sample_rows) for k, v in frames.items()}
+        return _from_frames(frames, name or repo.split("/")[-1], source)
+    if _DB_URL.match(source) and not source.startswith("file://"):
+        url, _, table = source.partition("::")
+        if not table:
+            raise DatasetLoadError("Say which table to read.",
+                                   hint="Append '::table', e.g. postgresql://host/db::customers")
+        try:
+            import sqlalchemy  # type: ignore[import-not-found]  # noqa: F401
+        except ImportError as exc:
+            raise DatasetLoadError("Database URLs need SQLAlchemy and a driver.",
+                                   hint="pip install sqlalchemy psycopg2-binary  (for PostgreSQL)") from exc
+        try:
+            df = pd.read_sql_table(table, url) if not sample_rows else pd.read_sql_query(
+                f"SELECT * FROM {table} LIMIT {int(sample_rows)}", url)
+        except Exception as exc:  # noqa: BLE001
+            raise DatasetLoadError(f"Could not read table '{table}': {exc}") from exc
+        return _from_frames({table: df}, name or table, f"{url.split('@')[-1]}::{table}")
+    return None
+
+
 def load(source: Any, *, name: str | None = None, sample_rows: int | None = None) -> Dataset:
     """Load anything DataSentry understands.
 
@@ -280,6 +382,10 @@ def load(source: Any, *, name: str | None = None, sample_rows: int | None = None
     if isinstance(source, pd.DataFrame):
         df = source.head(sample_rows) if sample_rows else source
         return TabularDataset(name=name or "dataframe", splits={"data": _clean_frame(df.copy())}, source="<DataFrame>")
+    if hasattr(source, "keys") and hasattr(source, "items") and not isinstance(source, dict) and all(
+        hasattr(v, "to_pandas") for v in source.values()
+    ):  # e.g. a Hugging Face DatasetDict
+        source = {k: v.to_pandas() for k, v in source.items()}
     if hasattr(source, "to_pandas") and not isinstance(source, (str, Path, dict)):
         return load(source.to_pandas(), name=name or "dataframe", sample_rows=sample_rows)
     if isinstance(source, dict):
@@ -309,9 +415,18 @@ def load(source: Any, *, name: str | None = None, sample_rows: int | None = None
             "For PyTorch datasets use datasentry.integrations.pytorch.inspect_torch_dataset().",
         )
 
+    if isinstance(source, str):
+        remote = _load_remote(source, name=name, sample_rows=sample_rows)
+        if remote is not None:
+            return remote
+    table = None
+    if isinstance(source, str) and "::" in source:
+        source, table = source.rsplit("::", 1)
     path = Path(source).expanduser()
     if not path.exists():
         raise DatasetNotFoundError(f"Path not found: {path}")
+    if path.suffix.lower() in SQLITE_EXTENSIONS or table:
+        return _load_sqlite(path, table, name=name, sample_rows=sample_rows)
     if path.is_dir():
         ds = _load_directory(path, sample_rows)
         if name:

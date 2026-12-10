@@ -40,6 +40,7 @@ class Category(str, Enum):
     CONSISTENCY = "consistency"
     BALANCE = "balance"
     LEAKAGE = "leakage"
+    PRIVACY = "privacy"
 
 
 class Issue(BaseModel):

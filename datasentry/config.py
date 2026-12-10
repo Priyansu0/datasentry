@@ -70,6 +70,10 @@ class Config(BaseModel):
     sample_rows: int | None = Field(None, ge=1, description="Only read the first N rows of each file.")
     thresholds: Thresholds = Field(default_factory=Thresholds)
     gate: GateConfig = Field(default_factory=GateConfig)
+    redact: bool = Field(True, description="Mask personal data (emails, card numbers, ...) in reports.")
+    baseline: Any = Field(
+        None, description="A baseline (path to a JSON file, or a Baseline object) to check the data against."
+    )
 
     def merged(self, **overrides: Any) -> Config:
         """Return a copy with non-None overrides applied."""

@@ -104,3 +104,30 @@ def render_comparison(console: Console, cmp: ComparisonReport) -> None:
     for c in cmp.changes:
         sev = c.severity.value
         console.print(Text.assemble((SEV_ICON[sev] + " ", SEV_STYLE[sev]), (c.title, "bold"), ("  " + c.description, "dim")))
+
+
+def render_fix(console: Console, result) -> None:  # noqa: ANN001
+    """Show what ``datasentry fix`` changed and what still needs a decision."""
+    if result.actions:
+        console.print(f"[bold]Applied {len(result.actions)} safe fix{'es' if len(result.actions) != 1 else ''}[/bold]")
+        for a in result.actions:
+            tag = " [yellow](suspected)[/yellow]" if a.confidence.value == "suspected" else ""
+            console.print(f"  [green]✓[/green] {a.title}{tag}")
+    else:
+        console.print("[green]Nothing to fix automatically.[/green]")
+    if result.needs_review:
+        console.print(f"\n[bold]Needs your decision ({len(result.needs_review)})[/bold]")
+        for i in result.needs_review:
+            hint = " [dim](re-run with --include-suspected to apply)[/dim]" if i.code == "missing.sentinel" else ""
+            console.print(Text.assemble((SEV_ICON[i.severity] + " ", SEV_STYLE[i.severity]), i.title), end="")
+            console.print(hint)
+            if i.suggestion:
+                console.print(f"    [dim]{i.suggestion}[/dim]")
+    if result.after is not None:
+        delta = result.after.score - result.before.score
+        console.print(
+            f"\nScore [bold]{result.before.score:.0f}[/bold] → [bold]{result.after.score:.0f}[/bold] "
+            f"([green]{delta:+.0f}[/green])" if delta >= 0 else
+            f"\nScore {result.before.score:.0f} → {result.after.score:.0f} ({delta:+.0f})"
+        )
+

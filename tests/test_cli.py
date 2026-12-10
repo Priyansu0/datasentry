@@ -152,3 +152,46 @@ def test_cli_survives_non_utf8_output(tmp_path: Path) -> None:
     )
     assert proc.returncode == 1, proc.stderr.decode("cp1252", "replace")
     assert b"Traceback" not in proc.stderr
+
+
+def test_fix_command(messy_csv: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out.csv"
+    script = tmp_path / "out.py"
+    result = runner.invoke(app, ["fix", str(messy_csv), "-o", str(out), "-s", str(script)])
+    assert result.exit_code == 0, result.output
+    assert "Applied" in result.output and out.exists() and "import pandas" in script.read_text()
+    dry = runner.invoke(app, ["fix", str(messy_csv), "--dry-run"])
+    assert dry.exit_code == 0 and "Dry run" in dry.output
+    assert not (tmp_path / "messy.clean.csv").exists()
+    default = runner.invoke(app, ["fix", str(messy_csv)])
+    assert default.exit_code == 0 and (tmp_path / "messy.clean.csv").exists()
+
+
+def test_fix_command_nothing_to_do(clean_csv: Path) -> None:
+    result = runner.invoke(app, ["fix", str(clean_csv)])
+    assert result.exit_code == 0 and "Nothing to fix" in result.output
+
+
+def test_inspect_suggests_fix(messy_csv: Path, tmp_path: Path) -> None:
+    result = runner.invoke(app, ["inspect", str(messy_csv), "--no-report"])
+    assert "datasentry fix" in result.output
+
+
+def test_baseline_and_check_commands(clean_csv: Path, tmp_path: Path, clean_df: pd.DataFrame) -> None:
+    b = tmp_path / "b.json"
+    result = runner.invoke(app, ["baseline", str(clean_csv), "-o", str(b)])
+    assert result.exit_code == 0 and b.exists()
+    ok = runner.invoke(app, ["check", str(clean_csv), "-b", str(b), "--fail-on", "critical"])
+    assert ok.exit_code == 0, ok.output
+    broken = tmp_path / "broken.csv"
+    clean_df.drop(columns=["x1"]).to_csv(broken, index=False)
+    bad = runner.invoke(app, ["check", str(broken), "-b", str(b), "--fail-on", "critical"])
+    assert bad.exit_code == 1
+
+
+def test_demo_command(tmp_path: Path) -> None:
+    out = tmp_path / "demo"
+    result = runner.invoke(app, ["demo", str(out), "--no-open"])
+    assert result.exit_code == 0, result.output
+    assert (out / "chat_finetune.jsonl").exists() and (out / "loans-report.html").exists()
+    assert "Try next" in result.output

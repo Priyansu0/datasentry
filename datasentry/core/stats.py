@@ -77,3 +77,34 @@ def row_hashes(df: pd.DataFrame, columns: list[str] | None = None) -> pd.Series:
         return pd.util.hash_pandas_object(frame, index=False)
     except TypeError:
         return pd.util.hash_pandas_object(frame.astype(str), index=False)
+
+
+def purity(feature: pd.Series, target: pd.Series, bins: int = 20) -> tuple[float, int] | None:
+    """Balanced accuracy of predicting ``target`` from ``feature`` alone with a lookup table.
+
+    Each group (category, or quantile bin for numeric features) predicts its
+    majority class. Balanced accuracy (mean per-class recall) is used so that a
+    feature cannot look predictive just by echoing the majority class of an
+    imbalanced target. Returns (score, groups), or None when the feature is unusable.
+    """
+    mask = feature.notna() & target.notna()
+    f, t = feature[mask], target[mask].astype(str)
+    if len(f) < 20:
+        return None
+    if pd.api.types.is_numeric_dtype(f) and f.nunique() > bins:
+        try:
+            f = pd.qcut(f.rank(method="first"), q=bins, labels=False, duplicates="drop")
+        except ValueError:
+            return None
+    else:
+        f = f.astype(str)
+    groups = f.nunique()
+    if groups < 2 or groups > len(f) / 10:  # need ~10+ rows per group to mean anything
+        return None
+    table = pd.crosstab(f, t)
+    predicted = table.idxmax(axis=1)
+    recalls = [
+        table.loc[predicted[predicted == cls].index, cls].sum() / table[cls].sum()
+        for cls in table.columns
+    ]
+    return float(np.mean(recalls)), int(groups)

@@ -10,13 +10,18 @@ Quick start::
         print(issue.severity, issue.title)
     report.to_html("report.html")
 
+    cleaned = datasentry.fix("data.csv")          # safe fixes + a reproducible script
+    datasentry.create_baseline("train.csv").save("baseline.json")
+    datasentry.inspect("new_batch.csv", baseline="baseline.json")
+
 Everything runs locally; no data leaves your machine.
 """
 
 from __future__ import annotations
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
+from .baseline import Baseline, create_baseline  # noqa: E402
 from .config import Config, GateConfig, Thresholds  # noqa: E402
 from .core.inspector import inspect  # noqa: E402
 from .core.profiler import profile  # noqa: E402
@@ -42,6 +47,13 @@ from .models import (  # noqa: E402
 )
 
 
+def fix(source, **kwargs):  # noqa: ANN001, ANN201
+    """Apply safe fixes and return a :class:`~datasentry.fixer.FixResult`. See :func:`datasentry.fixer.fix`."""
+    from .fixer import fix as _fix
+
+    return _fix(source, **kwargs)
+
+
 def compare(old, new, **kwargs) -> ComparisonReport:  # noqa: ANN001
     """Compare two versions of a dataset. See :func:`datasentry.comparison.compare`."""
     from .comparison import compare as _compare
@@ -50,6 +62,7 @@ def compare(old, new, **kwargs) -> ComparisonReport:  # noqa: ANN001
 
 
 __all__ = [
+    "Baseline",
     "Category",
     "ComparisonReport",
     "Confidence",
@@ -69,6 +82,8 @@ __all__ = [
     "UnsupportedFormatError",
     "__version__",
     "compare",
+    "create_baseline",
+    "fix",
     "inspect",
     "load",
     "profile",

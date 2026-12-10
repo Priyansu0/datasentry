@@ -51,7 +51,7 @@ class SplitLeakageDetector(Detector):
             if n_exact:
                 issues.append(self.issue(
                     "leakage.split_overlap",
-                    f"{plural(n_exact, 'row')} of '{name}' also appear in '{ref_name}'",
+                    f"{plural(n_exact, 'row')} of '{name}' also {'appears' if n_exact == 1 else 'appear'} in '{ref_name}'",
                     severity=Severity.CRITICAL, category=Category.LEAKAGE,
                     description=f"{n_exact:,} of {len(df):,} rows in '{name}' ({pct(n_exact / len(df))}) "
                     f"are exact copies of rows in '{ref_name}'.",

@@ -80,10 +80,15 @@ ConfigOpt = Annotated[Path | None, typer.Option("--config", "-c", help="Path to 
 SampleOpt = Annotated[int | None, typer.Option("--sample", help="Only read the first N rows of each file.", min=1)]
 IgnoreOpt = Annotated[list[str] | None, typer.Option("--ignore", help="Issue code to ignore (glob, repeatable), e.g. 'outliers.*'.")]
 DisableOpt = Annotated[list[str] | None, typer.Option("--disable", help="Detector to skip (repeatable).")]
+BaselineOpt = Annotated[Path | None, typer.Option(
+    "--baseline", "-b", help="Check the data against a baseline from 'datasentry baseline'.", exists=True, dir_okay=False)]
 
 
-def _config(config: Path | None, path: Path | None, ignore: list[str] | None, disable: list[str] | None) -> Config:
+def _config(config: Path | None, path: str | Path | None, ignore: list[str] | None,
+            disable: list[str] | None, baseline: Path | None = None) -> Config:
     cfg = resolve_config(config, path)
+    if baseline:
+        cfg = cfg.merged(baseline=str(baseline))
     if ignore:
         cfg = cfg.merged(ignore=cfg.ignore + ignore)
     if disable:
@@ -127,6 +132,20 @@ def _emit(report, fmt: OutputFormat, verbose: bool) -> None:  # noqa: ANN001
         sys.stdout.write(report.to_markdown())
 
 
+def _next_steps(path: str, report) -> None:  # noqa: ANN001
+    """Point to the next useful command."""
+    from ..fixer import FIXABLE
+
+    if report.kind != "tabular" or len(report.splits) != 1:
+        return
+    fixable = [i for i in report.issues if i.code in FIXABLE and i.confidence.value == "confirmed"]
+    if fixable:
+        console.print(
+            f"\n[bold]Next:[/bold] [cyan]datasentry fix {path}[/cyan] can repair "
+            f"{len(fixable)} of these automatically and write a script showing every change."
+        )
+
+
 def _write_step_summary(markdown: str) -> None:
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
@@ -137,7 +156,7 @@ def _write_step_summary(markdown: str) -> None:
 # ----------------------------------------------------------------------------- commands
 @app.command()
 def inspect(
-    path: Annotated[Path, typer.Argument(help="CSV/Excel/Parquet/JSON file, a folder of splits, or an image folder.")],
+    path: Annotated[str, typer.Argument(help="A file (CSV, Excel, Parquet, JSON/JSONL, SQLite), a folder of splits or images, a URL, or hf://dataset.")],
     target: TargetOpt = None,
     output: Annotated[Path | None, typer.Option("--output", "-o", help="Where to write the HTML report.")] = Path("datasentry-report.html"),
     json_out: Annotated[Path | None, typer.Option("--json", help="Also write a JSON report here.")] = None,
@@ -150,12 +169,15 @@ def inspect(
     sample: SampleOpt = None,
     ignore: IgnoreOpt = None,
     disable: DisableOpt = None,
+    baseline: BaselineOpt = None,
 ) -> None:
     """Inspect a dataset, print a summary and write an HTML report."""
     try:
-        cfg = _config(config, path, ignore, disable)
+        cfg = _config(config, path, ignore, disable, baseline)
         report = _inspect(path, target, cfg, sample)
         _emit(report, fmt, verbose)
+        if fmt == OutputFormat.text:
+            _next_steps(path, report)
         if json_out:
             report.to_json(json_out)
         if not no_report and output:
@@ -171,7 +193,7 @@ def inspect(
 
 @app.command()
 def report(
-    path: Annotated[Path, typer.Argument(help="Dataset to inspect.")],
+    path: Annotated[str, typer.Argument(help="Dataset to inspect: file, folder, URL or hf://dataset.")],
     output: Annotated[Path | None, typer.Option("--output", "-o", help="Output file. Defaults to datasentry-report.<ext>.")] = None,
     fmt: Annotated[ReportFormat, typer.Option("--format", "-f", help="Report format.")] = ReportFormat.html,
     target: TargetOpt = None,
@@ -181,10 +203,11 @@ def report(
     sample: SampleOpt = None,
     ignore: IgnoreOpt = None,
     disable: DisableOpt = None,
+    baseline: BaselineOpt = None,
 ) -> None:
     """Write a full report (HTML, JSON or Markdown) without the terminal summary."""
     try:
-        cfg = _config(config, path, ignore, disable)
+        cfg = _config(config, path, ignore, disable, baseline)
         rep = _inspect(path, target, cfg, sample)
         ext = {"html": "html", "json": "json", "markdown": "md"}[fmt.value]
         output = output or Path(f"datasentry-report.{ext}")
@@ -243,7 +266,7 @@ def compare(
 
 @app.command()
 def check(
-    path: Annotated[Path, typer.Argument(help="Dataset to check.")],
+    path: Annotated[str, typer.Argument(help="Dataset to check: file, folder, URL or hf://dataset.")],
     target: TargetOpt = None,
     min_score: Annotated[float | None, typer.Option("--min-score", help="Fail below this score (0-100).", min=0, max=100)] = None,
     fail_on: Annotated[list[Severity] | None, typer.Option("--fail-on", help="Fail if any issue of this severity exists (repeatable).")] = None,
@@ -257,12 +280,13 @@ def check(
     sample: SampleOpt = None,
     ignore: IgnoreOpt = None,
     disable: DisableOpt = None,
+    baseline: BaselineOpt = None,
 ) -> None:
     """Quality gate for CI: exit 0 if the dataset passes, 1 if it fails, 2 on errors."""
     from .render import render_gate
 
     try:
-        cfg = _config(config, path, ignore, disable)
+        cfg = _config(config, path, ignore, disable, baseline)
         rep = _inspect(path, target, cfg, sample)
         overrides = {
             "min_score": min_score,
@@ -313,6 +337,98 @@ def init(
         raise typer.Exit(code=2)
     path.write_text(EXAMPLE_CONFIG, encoding="utf-8")
     console.print(f"Wrote {path}")
+
+
+@app.command()
+def fix(
+    path: Annotated[str, typer.Argument(help="The table to clean (one file).")],
+    output: Annotated[Path | None, typer.Option("--output", "-o", help="Where to write the cleaned data. Default: <name>.clean.<ext>.")] = None,
+    script: Annotated[Path | None, typer.Option("--script", "-s", help="Where to write the cleaning script. Default: <name>.clean.py.")] = None,
+    target: TargetOpt = None,
+    include_suspected: Annotated[bool, typer.Option("--include-suspected", help="Also fix suspected issues, e.g. -999 used as a missing-value code.")] = False,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Show what would change without writing anything.")] = False,
+    config: ConfigOpt = None,
+) -> None:
+    """Apply safe fixes and write the cleaned data plus a script that reproduces them.
+
+    Only mechanical fixes are applied: exact duplicates, placeholder values such as
+    'N/A', inconsistent spellings, numbers and dates stored as text, empty and constant
+    columns. Everything that needs judgement is listed for you to decide.
+    """
+    from ..fixer import fix as do_fix
+    from .render import render_fix
+
+    try:
+        cfg = resolve_config(config, path)
+        with console.status("Inspecting and fixing…", spinner="dots") if sys.stdout.isatty() else _null():
+            result = do_fix(path, target=target, config=cfg, include_suspected=include_suspected)
+        render_fix(console, result)
+        if dry_run or not result.actions:
+            if dry_run:
+                console.print("\n[dim]Dry run: nothing was written.[/dim]")
+            return
+        src = Path(path)
+        suffix = src.suffix if src.suffix.lower() in (".csv", ".tsv", ".parquet", ".xlsx", ".json", ".jsonl", ".feather") else ".csv"
+        output = output or src.with_name(f"{src.stem}.clean{suffix}")
+        script = script or output.with_name(f"{src.stem}.clean.py")
+        result.save(output, script=script)
+        console.print(f"\n[bold]Cleaned data:[/bold] {output}")
+        console.print(f"[bold]Script:[/bold]       {script}  [dim](review it, commit it, re-run it on new data)[/dim]")
+    except DataSentryError as exc:
+        _fail(exc)
+
+
+@app.command()
+def baseline(
+    path: Annotated[str, typer.Argument(help="Data you trust, e.g. your training set.")],
+    output: Annotated[Path, typer.Option("--output", "-o", help="Where to save the baseline.")] = Path("datasentry.baseline.json"),
+    target: TargetOpt = None,
+) -> None:
+    """Save a baseline (data contract) to check future data against.
+
+    It records each column's type, missing rate, range, categories and distribution.
+    Then run: datasentry check NEW_DATA --baseline datasentry.baseline.json
+    """
+    from ..baseline import create_baseline
+
+    try:
+        b = create_baseline(path, target=target)
+        b.save(output)
+        console.print(f"[green]✓[/green] Baseline of [bold]{b.name}[/bold] ({b.rows:,} rows, {len(b.columns)} columns) → {output}")
+        console.print(f"[dim]Check new data with: datasentry check NEW_DATA --baseline {output}[/dim]")
+    except DataSentryError as exc:
+        _fail(exc)
+
+
+@app.command()
+def demo(
+    out: Annotated[Path, typer.Argument(help="Folder for the sample datasets.")] = Path("datasentry-demo"),
+    open_report: Annotated[bool, typer.Option("--open/--no-open", help="Open the HTML report.")] = True,
+) -> None:
+    """Create sample datasets with known problems and inspect one, to see DataSentry in action."""
+    from ..core.inspector import inspect as do_inspect
+    from ..demo import generate
+    from .render import render_report
+
+    with console.status("Creating sample datasets…", spinner="dots") if sys.stdout.isatty() else _null():
+        generate(out, quiet=True)
+    console.print(f"[green]✓[/green] Sample datasets written to [bold]{out}[/bold]\n")
+    report = do_inspect(out / "loans")
+    render_report(console, report)
+    html = out / "loans-report.html"
+    report.to_html(html)
+    console.print(f"\n[bold]Report:[/bold] {html.resolve()}")
+    if open_report and sys.stdout.isatty():
+        webbrowser.open(html.resolve().as_uri())
+    console.print(
+        "\n[bold]Try next[/bold]\n"
+        f"  datasentry inspect {out / 'support_tickets.csv'}       [dim]# personal data in a table[/dim]\n"
+        f"  datasentry inspect {out / 'chat_finetune.jsonl'}       [dim]# LLM fine-tuning data[/dim]\n"
+        f"  datasentry inspect {out / 'flowers_noisy.csv'}         [dim]# mislabelled rows[/dim]\n"
+        f"  datasentry fix {out / 'customers.csv'}                 [dim]# clean a messy table[/dim]\n"
+        f"  datasentry baseline {out / 'customers.csv'}            [dim]# save a data contract …[/dim]\n"
+        f"  datasentry check {out / 'customers_v2.csv'} -b datasentry.baseline.json  [dim]# … and check new data[/dim]"
+    )
 
 
 @app.command()

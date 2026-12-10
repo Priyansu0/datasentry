@@ -4,11 +4,14 @@ from . import (  # noqa: F401
     duplicates,
     images,
     imbalance,
+    label_errors,
     leakage,
     missing_values,
     outliers,
+    privacy,
     splits,
     structure,
+    text,
     types,
 )
 from .base import (

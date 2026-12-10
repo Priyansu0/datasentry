@@ -70,6 +70,11 @@ def plural(n: int, word: str, suffix: str = "s") -> str:
     return f"{n:,} {word}{'' if n == 1 else suffix}"
 
 
+def agree(n: int, one: str, many: str) -> str:
+    """Pick the verb form that agrees with ``n``: agree(1, "is", "are") -> "is"."""
+    return one if n == 1 else many
+
+
 def human_bytes(n: float) -> str:
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if abs(n) < 1024 or unit == "TB":

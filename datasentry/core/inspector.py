@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import os
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
@@ -19,6 +19,9 @@ from ..models import Issue, Report, Severity, SkippedDetector, SplitProfile
 from .images import image_profile, scan_images
 from .profiler import looks_like_id_name, profile_split
 from .scoring import score_issues
+
+if TYPE_CHECKING:
+    from ..baseline import Baseline
 
 TARGET_NAMES = (
     "target", "label", "labels", "class", "y", "outcome", "is_fraud", "fraud", "churn", "churned",
@@ -83,6 +86,10 @@ def _finalise(report: Report, issues: list[Issue], config: Config) -> Report:
     kept.sort(key=lambda i: (-i.severity.rank, i.confidence != "confirmed", i.category.value, i.title))
     report.issues = kept
     report.ignored_issues = ignored
+    if config.redact:
+        from .redact import redact_report
+
+        redact_report(report)
     report.score, report.grade, report.category_scores, report.score_breakdown = score_issues(kept)
     report.gate = config.gate.model_dump(mode="json")
     return report
@@ -124,6 +131,16 @@ def inspect(
     return report
 
 
+def _resolve_baseline(value: Any) -> Baseline:
+    from ..baseline import Baseline
+
+    if isinstance(value, Baseline):
+        return value
+    if isinstance(value, dict):
+        return Baseline.model_validate(value)
+    return Baseline.load(value)
+
+
 def _inspect_tabular(dataset: TabularDataset, cfg: Config) -> Report:
     splits = {
         k: df.drop(columns=[c for c in cfg.ignore_columns if c in df.columns])
@@ -161,6 +178,17 @@ def _inspect_tabular(dataset: TabularDataset, cfg: Config) -> Report:
     dctx = DatasetContext(dataset=dataset, profiles=profiles, target=target, config=cfg, id_columns=id_columns)
     for detector in get_detectors("dataset", cfg.disable):
         _run(detector, dctx, issues, skipped, ran, None)
+    if cfg.baseline is not None:
+        from ..baseline import check_baseline
+
+        baseline = _resolve_baseline(cfg.baseline)
+        for split_name, df in splits.items():
+            issues.extend(check_baseline(
+                df, baseline, split=split_name if multi else None,
+                psi_moderate=cfg.thresholds.drift_psi_moderate,
+                psi_significant=cfg.thresholds.drift_psi_significant,
+            ))
+        ran.append("contract")
 
     notes = list(dataset.notes)
     if inferred:
