@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install numpy pandas pillow openpyxl && python examples/generate_datasets.py
+      - run: pip install . && python examples/generate_datasets.py
       - uses: ./
         with:
           path: examples/data/flowers.csv

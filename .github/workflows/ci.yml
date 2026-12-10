@@ -49,6 +49,11 @@ jobs:
           datasentry inspect examples/data/customers.csv -o report.html
           datasentry compare examples/data/customers.csv examples/data/customers_v2.csv --no-report
           datasentry check examples/data/flowers.csv --min-score 90
+          datasentry fix examples/data/customers.csv -o customers.clean.csv
+          datasentry baseline examples/data/customers.csv -o baseline.json
+          datasentry check examples/data/customers.csv --baseline baseline.json --fail-on critical
+          datasentry inspect examples/data/chat_finetune.jsonl --no-report
+          datasentry demo demo-out --no-open
 
   build:
     runs-on: ubuntu-latest
