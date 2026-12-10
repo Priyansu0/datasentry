@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 import webbrowser
@@ -26,6 +27,22 @@ app = typer.Typer(
     rich_markup_mode="rich",
     context_settings={"help_option_names": ["-h", "--help"]},
 )
+
+
+def _tolerate_narrow_encodings() -> None:
+    """Replace characters the terminal cannot encode instead of crashing.
+
+    Windows pipes and legacy consoles often use cp1252, which has no glyph for
+    symbols like ✖ or →.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        encoding = (getattr(stream, "encoding", "") or "").lower().replace("-", "")
+        if encoding != "utf8" and hasattr(stream, "reconfigure"):
+            with contextlib.suppress(ValueError, OSError):  # detached or closed stream
+                stream.reconfigure(errors="replace")
+
+
+_tolerate_narrow_encodings()
 console = Console()
 err = Console(stderr=True)
 

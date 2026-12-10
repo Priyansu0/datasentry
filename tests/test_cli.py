@@ -135,3 +135,20 @@ def test_error_hints_keep_square_brackets(monkeypatch, tmp_path) -> None:
     assert result.exit_code == 2
     out = result.output + (result.stderr if hasattr(result, "stderr") else "")
     assert "datasentry[parquet]" in out and "bad [file]" in out
+
+
+def test_cli_survives_non_utf8_output(tmp_path: Path) -> None:
+    """Windows pipes use cp1252; symbols like ✖ must not crash the CLI."""
+    import os
+    import subprocess
+    import sys
+
+    f = tmp_path / "d.csv"
+    pd.DataFrame({"a": [1, 1, 2, None] * 5, "b": ["x", "x", "y", "z"] * 5}).to_csv(f, index=False)
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252"}
+    proc = subprocess.run(
+        [sys.executable, "-m", "datasentry", "check", str(f), "--min-score", "100"],
+        capture_output=True, env=env, cwd=tmp_path,
+    )
+    assert proc.returncode == 1, proc.stderr.decode("cp1252", "replace")
+    assert b"Traceback" not in proc.stderr

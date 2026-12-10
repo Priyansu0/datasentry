@@ -1,10 +1,19 @@
 version: 2
 updates:
+  # DataSentry is a library: only touch a dependency range when a new release
+  # falls outside it, so users are never forced onto newer versions.
   - package-ecosystem: pip
     directory: "/"
     schedule:
-      interval: weekly
+      interval: monthly
+    versioning-strategy: increase-if-necessary
+    groups:
+      python-dependencies:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      github-actions:
+        patterns: ["*"]
