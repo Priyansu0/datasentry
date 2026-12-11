@@ -187,6 +187,47 @@ def support_tickets(rng: np.random.Generator, n: int = 800) -> pd.DataFrame:
     })
 
 
+def app_logs(rng: np.random.Generator, n: int = 1200) -> pd.DataFrame:
+    """An application log export with leaked credentials, personal data and confidential notes.
+
+    Every key and token is randomly generated and only shaped like the real formats.
+    """
+    alnum = np.array(list("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"))
+    upper = np.array(list("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"))
+
+    def rand(chars: np.ndarray, k: int) -> str:
+        return "".join(rng.choice(chars, k))
+
+    endpoints = ["/api/orders", "/api/login", "/api/invoices", "/api/search", "/api/profile"]
+    ok = ["request completed", "cache hit", "retrying upstream call", "rate limit close", "slow query logged"]
+    messages = [f"{rng.choice(ok)} in {rng.integers(5, 900)} ms" for _ in range(n)]
+    leaks = rng.choice(n, 40, replace=False)
+    for k, i in enumerate(leaks):
+        kind = k % 4
+        if kind == 0:
+            messages[i] = f"upstream auth failed for key AKIA{rand(upper, 16)}, retrying"
+        elif kind == 1:
+            messages[i] = f"debug: connecting with password={rand(alnum, 12)} to billing-db"
+        elif kind == 2:
+            messages[i] = f"webhook sent with token ghp_{rand(alnum, 36)}"
+        else:
+            messages[i] = f"session eyJ{rand(alnum, 20)}.eyJ{rand(alnum, 30)}.{rand(alnum, 24)} expired"
+    notes = [""] * n
+    for i in rng.choice(n, 18, replace=False):
+        notes[i] = "CONFIDENTIAL - internal use only: customer is on the enterprise discount list"
+    names = ["alex", "sam", "kim", "lee", "max", "ana", "joe", "eva"]
+    start = np.datetime64("2026-11-01T00:00:00")
+    return pd.DataFrame({
+        "timestamp": (start + rng.integers(0, 30 * 86400, n).astype("timedelta64[s]")).astype(str),
+        "user_email": [f"{rng.choice(names)}.{rng.integers(10, 999)}@example.com" for _ in range(n)],
+        "client_ip": [f"10.{rng.integers(0, 255)}.{rng.integers(0, 255)}.{rng.integers(1, 254)}" for _ in range(n)],
+        "endpoint": rng.choice(endpoints, n),
+        "status": rng.choice([200, 200, 200, 201, 401, 404, 500], n),
+        "message": messages,
+        "operator_note": [v or None for v in notes],
+    })
+
+
 def chat_finetune(rng: np.random.Generator, out: Path, n: int = 300) -> None:
     """A chat fine-tuning file (OpenAI format) with malformed conversations."""
     questions = ["How do I reset my password?", "What are your opening hours?", "Can I change my order?",
@@ -248,6 +289,7 @@ def generate(out: str | Path = "datasentry-demo", *, quiet: bool = False) -> Pat
     support_tickets(rng).to_csv(out / "support_tickets.csv", index=False)
     chat_finetune(rng, out)
     noisy_flowers(rng).to_csv(out / "flowers_noisy.csv", index=False)
+    app_logs(rng).to_csv(out / "app_logs.csv", index=False)
     if not quiet:
         print(f"Sample datasets written to {out.resolve()}")
         for p in sorted(out.iterdir()):

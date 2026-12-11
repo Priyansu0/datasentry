@@ -22,35 +22,54 @@ def engine(tmp_path, monkeypatch):
     return module
 
 
-def test_sample_inspect_report_and_fix(engine):
-    (path,) = engine.make_sample("customers")
-    summary = json.loads(engine.inspect(path))
-    assert summary["name"] == "customers.csv"
-    assert summary["can_fix"] and summary["issues"] and summary["columns"]
-    assert {"severity", "confidence", "why", "suggestion"} <= set(summary["issues"][0])
-    assert "<html" in engine.report_html().lower()
+def test_every_listed_sample_can_be_made(engine):
+    ids = [s["id"] for s in json.loads(engine.samples())]
+    assert ids and all(engine.make_sample(i) for i in ids)
+    with pytest.raises(ValueError):
+        engine.make_sample("nope")
 
-    fixed = json.loads(engine.fix())
+
+def test_inspect_report_and_fix(engine):
+    (path,) = engine.make_sample("customers")
+    out = json.loads(engine.inspect(path))
+    summary = out["summary"]
+    assert summary["name"] == "customers.csv" and summary["issues"] and summary["columns"]
+    assert {"severity", "confidence", "why", "suggestion", "examples", "fix_code"} <= set(summary["issues"][0])
+    assert "<html" in engine.report_html(out["report"]).lower()
+
+    fixed = json.loads(engine.fix(path, summary["target"]))
     assert fixed["actions"] and fixed["after"] > fixed["before"]
     assert Path(fixed["file"]).exists() and fixed["file_name"] == "customers_clean.csv"
     assert "import pandas as pd" in fixed["script"]
 
 
-def test_train_test_files_and_target(engine):
+def test_train_test_pair_and_target(engine):
     train, test = engine.make_sample("loans")
-    summary = json.loads(engine.inspect(train, test, "defaulted"))
-    assert summary["target"] == "defaulted" and not summary["can_fix"]
+    summary = json.loads(engine.inspect(train, test, "defaulted"))["summary"]
+    assert summary["target"] == "defaulted"
     assert [s["name"] for s in summary["splits"]] == ["train", "test"]
     assert any(i["code"].startswith("leakage") for i in summary["issues"])
 
 
-def test_personal_data_is_masked(engine):
-    (path,) = engine.make_sample("tickets")
-    summary = engine.inspect(path)
-    assert "privacy" in summary
-    assert "@example" not in summary and "@example" not in engine.report_html()
+def test_sensitive_values_never_leave_the_engine(engine):
+    (path,) = engine.make_sample("app_logs")
+    out = engine.inspect(path)
+    codes = {i["code"] for i in json.loads(out)["summary"]["issues"]}
+    assert {"secrets.credentials", "privacy.email"} <= codes
+    raw = Path(path).read_text()
+    leaked = [line.split("key ")[1].split(",")[0] for line in raw.splitlines() if "for key AKIA" in line]
+    assert leaked
+    html = engine.report_html(json.loads(out)["report"])
+    for secret in leaked:
+        assert secret not in out and secret not in html
+    assert "@example.com" not in out.replace("***@e***.com", "")
 
 
-def test_unknown_sample(engine):
-    with pytest.raises(ValueError):
-        engine.make_sample("nope")
+def test_remove_only_touches_app_files(engine, tmp_path):
+    (path,) = engine.make_sample("flowers")
+    engine.remove(path)
+    assert not Path(path).exists()
+    outside = tmp_path / "keep.csv"
+    outside.write_text("a\n1\n")
+    engine.remove(str(outside))
+    assert outside.exists()

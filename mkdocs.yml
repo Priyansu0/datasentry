@@ -93,3 +93,5 @@ nav:
       - Writing a detector: writing-detectors.md
       - Architecture: architecture.md
   - Privacy: privacy.md
+exclude_docs: |
+  __pycache__/

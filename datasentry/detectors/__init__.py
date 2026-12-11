@@ -9,6 +9,7 @@ from . import (  # noqa: F401
     missing_values,
     outliers,
     privacy,
+    secrets,
     splits,
     structure,
     text,

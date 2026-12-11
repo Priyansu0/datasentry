@@ -51,6 +51,8 @@ Issue codes are stable and can be used in `ignore`, `--ignore` and `--forbid`. S
 | `privacy.ip` | privacy | warning | C | IPv4 addresses |
 | `privacy.in_text` | privacy | warning / critical | C / S | personal data inside free text |
 | `privacy.sensitive_columns` | privacy | info / warning | S | column names such as `date_of_birth`, `passport`, `api_key` |
+| `secrets.credentials` | security | critical | C / S | API keys (AWS, GitHub, Slack, Stripe, Google), JSON web tokens and private keys are confirmed; `password=…` style assignments are suspected |
+| `secrets.confidential_text` | security | warning | S | free text with markers such as "confidential" or "internal use only" in at least three rows |
 | `text.duplicates` | text_quality | warning | C | repeated texts, also ignoring case, spacing and punctuation |
 | `text.html` | text_quality | warning | C | HTML tags or entities left in text |
 | `text.encoding` | text_quality | warning | C | garbled characters (`Ã©`, `â€™`) from a wrong encoding |

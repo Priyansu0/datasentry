@@ -6,7 +6,8 @@ sent to colleagues. So after the checks run, DataSentry masks
 * every value shown for a column found to hold personal data (top values and
   chart labels in the column profile), and
 * anything that looks like an email address, card number, IBAN, SSN, phone
-  number or IP address in issue titles, descriptions, examples and details.
+  number, IP address or credential (API key, token, private key, password) in
+  issue titles, descriptions, examples and details.
 
 Turn it off with ``Config(redact=False)`` or ``redact = false`` in
 ``datasentry.toml`` if the reports never leave a trusted environment.
@@ -29,6 +30,7 @@ from ..detectors.privacy import (
     mask,
     phone_ok,
 )
+from ..detectors.secrets import mask_secrets
 from ..models import Category, Report
 
 _RULES = [
@@ -42,7 +44,9 @@ _RULES = [
 
 
 def redact_text(text: str) -> str:
-    """Mask anything in ``text`` that looks like personal data."""
+    """Mask anything in ``text`` that looks like personal data or a credential."""
+    if text:
+        text = mask_secrets(text)
     if not text or not any(ch.isdigit() or ch == "@" for ch in text):
         return text
     for kind, pattern, validator in _RULES:
@@ -69,7 +73,9 @@ def _walk(value: Any) -> Any:
 def redact_report(report: Report) -> Report:
     pii: dict[str, str] = {}
     for issue in report.issues:
-        if issue.category != Category.PRIVACY or issue.code == "privacy.sensitive_columns":
+        if issue.category not in (Category.PRIVACY, Category.SECURITY) or issue.code in (
+            "privacy.sensitive_columns", "secrets.confidential_text",
+        ):
             continue
         for col in issue.columns:
             pii[col] = issue.details.get("kind", "text") if isinstance(issue.details, dict) else "text"
