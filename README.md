@@ -5,7 +5,7 @@
 <p align="center">
   <b>Data quality checks for machine learning.</b><br>
   Find, explain and fix dataset problems before they reach your model, entirely on your own machine.<br>
-  <sub>Leakage · wrong labels · personal data · drift · broken values · LLM fine-tuning files</sub>
+  <sub>Leakage · wrong labels · personal data · leaked credentials · drift · broken values · LLM fine-tuning files</sub>
 </p>
 
 <p align="center">
@@ -46,7 +46,24 @@ Each of these gives you a model that looks good in evaluation and fails in produ
 - **confirmed** findings are facts about the data ("87 test rows also appear in train");
 - **suspected** findings are patterns that need a human decision ("this column predicts the label almost perfectly; is it available at prediction time?").
 
-**Your data never leaves your machine.** There is no account, no upload and no telemetry, and personal data is masked in every report so reports are safe to share.
+**Your data never leaves your machine.** There is no account, no upload and no telemetry, and personal data and credentials are masked in every report so reports are safe to share.
+
+## Use it in your browser
+
+**[Open the app](https://priyansu0.github.io/datasentry/app/)**: no installation and no account. Drop in a CSV, TSV, Excel (.xlsx), JSON, JSON Lines or Parquet file (up to 100 MB each) and you get the same checks as the command line:
+
+- **Overview and risk**: a quality score and a risk level for every scan, with the reason for it.
+- **Findings**: every issue with its explanation, masked evidence and a suggested fix. Filter them, mark each one open, accepted risk or resolved, and export the list as CSV.
+- **Fixes**: apply the safe fixes and download the cleaned file together with the pandas script that reproduces them.
+- **Reports**: open the full HTML report, or export it as HTML, JSON or CSV.
+- **Train/test checks**: add two files together to check one against the other for leakage.
+- **Sample datasets**: five generated datasets, each showing a different kind of problem, clearly marked as samples.
+
+**How it stays private:** the app runs the real DataSentry package inside your browser with [Pyodide](https://pyodide.org) (Python compiled to WebAssembly). Your files are read in the browser tab and never uploaded. Scan history is stored only in your browser, you choose how long it is kept (this session only, 7 or 30 days, or until you delete it), and one button deletes all of it.
+
+**First visit:** the browser downloads the analysis engine once (about 24 MB, served from this project's own site rather than a third-party CDN) and keeps it for later visits, which start in a few seconds. A counter shows the download progress. Parquet support and the charts in full reports load only when you first need them. Tested in Chromium-based browsers and Safari.
+
+For folders of splits, images, databases, contracts and CI, use the command-line tool below.
 
 ## What you can do with it
 
@@ -93,11 +110,13 @@ Script:       customers.clean.py  (review it, commit it, re-run it on new data)
 
 **Why it matters:** cleaning by hand is slow and undocumented. `fix` only makes mechanical, safe changes, never touches labels or anything that needs judgement, and writes a plain pandas script that reproduces every step, so the cleaning is reviewable and repeatable.
 
-### 3. Protect personal data
+### 3. Protect personal data and secrets
 
 DataSentry finds email addresses, payment card numbers (Luhn-checked), IBANs (checksum-validated), US Social Security numbers, phone numbers and IP addresses, both in dedicated columns and buried in free text, and flags columns whose names suggest sensitive data (`date_of_birth`, `passport`, `api_key`, ...).
 
-**Why it matters:** models memorise their training data, and sharing personal data can break GDPR, CCPA or HIPAA. Finding it before training or sharing is far cheaper than finding it afterwards.
+It also finds **leaked credentials**: AWS, GitHub, Slack, Stripe and Google keys, JSON web tokens and private keys are confirmed findings, and `password=...` style assignments are suspected. Text marked as confidential is flagged for review. Values quoted in these findings are always masked (`AKIA****`), and with the default settings credentials are masked everywhere else in the report too.
+
+**Why it matters:** models memorise their training data, and sharing personal data can break GDPR, CCPA or HIPAA. A key left in a log export that becomes training data, or is shared with a report, can be read by anyone who gets the file. Finding these before training or sharing is far cheaper than finding them afterwards.
 
 ### 4. Find mislabelled rows
 
@@ -179,7 +198,7 @@ check_before_training(train_dataset, min_score=80)
 
 ## Everything it checks
 
-97 distinct issue types in these areas:
+99 distinct issue types in these areas:
 
 | Area | Examples |
 |---|---|
@@ -190,6 +209,7 @@ check_before_training(train_dataset, min_score=80)
 | **Balance** | class imbalance, rare classes, label shift, classes missing from a split |
 | **Leakage** | train/test overlap (exact, perceptual for images, normalised for text), shared customers or patients across splits, features that predict the target, data sorted by label, overlapping time periods |
 | **Privacy** | emails, card numbers, IBANs, SSNs, phone numbers, IP addresses, personal data in free text, sensitive column names |
+| **Security** | API keys and tokens (AWS, GitHub, Slack, Stripe, Google), JSON web tokens, private keys, passwords in text, text marked as confidential |
 
 Run `datasentry detectors` for the list, or read the [full catalogue](https://priyansu0.github.io/datasentry/detectors/).
 
@@ -284,6 +304,7 @@ Expensive checks (label errors, privacy) work on samples, so they stay fast on l
 
 - [x] Tabular, image and PyTorch inspection, comparison, quality gates, dashboard (1.0)
 - [x] Automatic fixes, privacy scan, label errors, text and LLM checks, data contracts, databases, URLs and Hugging Face (1.1)
+- [x] In-browser app, documentation website and credential detection (next release; already live on the website)
 - [ ] Publish to PyPI under a free name
 - [ ] Audio and time-series datasets
 - [ ] Polars-native engine for out-of-core data
