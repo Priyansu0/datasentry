@@ -45,12 +45,46 @@ function countedFetch(...args) {
   });
 }
 
+// Files under pyodide/ never change for a given Pyodide version, but GitHub Pages
+// lets browsers cache them for only ten minutes and marks them changed on every
+// deploy. Keep them in Cache Storage under the version so returning visitors skip
+// the download entirely.
+let runtimeCache = null;
+async function openRuntimeCache(version) {
+  if (!self.caches) return;
+  try {
+    const name = `datasentry-pyodide-${version}`;
+    for (const key of await caches.keys()) {
+      if (key.startsWith("datasentry-pyodide-") && key !== name) await caches.delete(key);
+    }
+    runtimeCache = await caches.open(name);
+  } catch {
+    runtimeCache = null; // private browsing or storage disabled: use the network
+  }
+}
+
+async function engineFetch(input, init) {
+  const target = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const href = new URL(target, self.location.href).href;
+  if (!runtimeCache || !href.startsWith(INDEX_URL)) return countedFetch(input, init);
+  try {
+    const hit = await runtimeCache.match(href);
+    if (hit) return hit;
+    const res = await countedFetch(href);
+    if (res.ok) await runtimeCache.put(href, res.clone());
+    return res;
+  } catch {
+    return countedFetch(input, init);
+  }
+}
+
 async function boot() {
   const slow = setTimeout(() => post({ type: "slow" }), SLOW_AFTER_MS);
   try {
     manifest = await (await realFetch("wheel.json", { cache: "no-cache" })).json();
     post({ type: "bytes", received: 0, total: manifest.startup_bytes || 0 });
-    self.fetch = countedFetch;
+    await openRuntimeCache(manifest.pyodide);
+    self.fetch = engineFetch;
     progress(1, "Downloading the analysis engine");
     const { loadPyodide } = await import(INDEX_URL + "pyodide.mjs");
     py = await loadPyodide({ indexURL: INDEX_URL });
