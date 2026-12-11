@@ -63,7 +63,10 @@ function engineNotReady() {
     return `<div class="notice notice-error">${icon("findings")}<div><b>The analysis engine could not start in this browser.</b> ${esc(engine.error)}. Use a current version of Chrome, Edge, Firefox or Safari, or the <a href="../getting-started/">command-line tool</a>.</div></div>`;
   }
   if (engine.status !== "ready") {
-    return `<div class="notice">${icon("info")}<div>The analysis engine is starting (${esc(engine.text)}). Files you add now are scanned as soon as it is ready.</div></div>`;
+    if (engine.slow) {
+      return `<div class="notice notice-warn">${icon("info")}<div><b>The analysis engine is taking longer than usual to load</b> (${esc(engine.text)}). The first visit downloads about 25 MB, which the browser then keeps for later visits. On a slow or filtered network this can take a few minutes; if it does not finish, reload the page or use the <a href="../getting-started/">command-line tool</a>.</div></div>`;
+    }
+    return `<div class="notice">${icon("info")}<div>The analysis engine is starting (${esc(engine.text)}). The first visit downloads about 25 MB; later visits load from the browser's cache. Files you add now are scanned as soon as it is ready.</div></div>`;
   }
   return "";
 }

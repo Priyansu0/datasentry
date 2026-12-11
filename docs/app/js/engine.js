@@ -12,50 +12,112 @@ export const engine = {
   runtime: null,
   samples: [],
   error: null,
+  slow: false,
+  arrow: false, // whether the running engine can read Parquet
 };
-
-const worker = new Worker("worker.js" + location.search, { type: "module" });
 
 function emit() {
   listeners.forEach((fn) => fn(engine));
 }
 
-worker.onmessage = ({ data }) => {
-  if (data.type === "progress") {
-    Object.assign(engine, { step: data.step, text: data.text });
-    emit();
-  } else if (data.type === "ready") {
-    Object.assign(engine, { status: "ready", version: data.version, runtime: data.runtime, samples: data.samples, text: "Ready" });
-    emit();
-  } else if (data.type === "fatal") {
-    Object.assign(engine, { status: "failed", error: data.message, text: "Engine failed to start" });
-    emit();
-    pending.forEach(({ reject }) => reject(new Error(data.message)));
-    pending.clear();
-  } else {
-    const job = pending.get(data.id);
-    if (!job) return;
-    pending.delete(data.id);
-    if (data.type === "error") job.reject(new Error(data.message));
-    else job.resolve(data.result);
-  }
-};
+function start(withArrow) {
+  const w = new Worker(withArrow ? "worker.js?arrow=1" : "worker.js", { type: "module" });
+  let resolveBoot, rejectBoot;
+  const boot = new Promise((res, rej) => { resolveBoot = res; rejectBoot = rej; });
+  boot.catch(() => {});
 
-worker.onerror = (ev) => {
-  ev.preventDefault();
-  worker.onmessage({ data: { type: "fatal", message: ev.message || "The analysis engine could not be loaded" } });
-};
+  w.onmessage = ({ data }) => {
+    if (data.type === "progress") {
+      Object.assign(engine, { step: data.step, text: data.text });
+      emit();
+    } else if (data.type === "slow") {
+      engine.slow = true;
+      emit();
+    } else if (data.type === "ready") {
+      resolveBoot(data);
+    } else if (data.type === "fatal") {
+      rejectBoot(new Error(data.message));
+    } else {
+      const job = pending.get(data.id);
+      if (!job) return;
+      pending.delete(data.id);
+      if (data.type === "error") job.reject(new Error(data.message));
+      else job.resolve(data.result);
+    }
+  };
+  w.onerror = (ev) => {
+    ev.preventDefault();
+    rejectBoot(new Error(ev.message || "The analysis engine could not be loaded"));
+  };
+  return { w, boot };
+}
+
+function fail(err) {
+  Object.assign(engine, { status: "failed", error: err.message, text: "Engine failed to start" });
+  emit();
+  pending.forEach(({ reject }) => reject(err));
+  pending.clear();
+}
+
+function markReady(data) {
+  Object.assign(engine, {
+    status: "ready", version: data.version, runtime: data.runtime,
+    samples: data.samples, arrow: !!data.arrow, slow: false, text: "Ready",
+  });
+  emit();
+}
+
+let { w: worker, boot: booted } = start(false);
+booted.then(markReady, fail);
+let gate = Promise.resolve(); // calls wait on this while the engine is being replaced
+
+function send(target, action, payload = {}, transfer = []) {
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    target.postMessage({ id, action, ...payload }, transfer);
+  });
+}
+
+// pandas only uses pyarrow if it is loaded first, so Parquet support means a
+// fresh engine. The files already added in this session are copied across.
+function enableArrow() {
+  const run = gate.then(async () => {
+    if (engine.arrow) return;
+    await booted;
+    Object.assign(engine, { status: "loading", step: 1, text: "Adding Parquet support" });
+    emit();
+    const next = start(true);
+    try {
+      const data = await next.boot;
+      const snap = await send(worker, "snapshot");
+      await send(next.w, "restore", { files: snap.files, counter: snap.counter }, snap.files.map((f) => f.bytes.buffer));
+      worker.terminate();
+      worker = next.w;
+      booted = next.boot;
+      markReady(data);
+    } catch (err) {
+      next.w.terminate();
+      Object.assign(engine, { status: "ready", text: "Ready" });
+      emit();
+      throw new Error(`Parquet support could not be loaded: ${err.message}`);
+    }
+  });
+  gate = run.catch(() => {});
+  return run;
+}
+
+const needsArrow = (name) => /\.parquet$/i.test(name || "");
 
 export function onEngine(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
 
-export function call(action, payload = {}, transfer = []) {
-  if (engine.status === "failed") return Promise.reject(new Error(engine.error));
-  const id = nextId++;
-  return new Promise((resolve, reject) => {
-    pending.set(id, { resolve, reject });
-    worker.postMessage({ id, action, ...payload }, transfer);
-  });
+export async function call(action, payload = {}, transfer = []) {
+  if (engine.status === "failed") throw new Error(engine.error);
+  if (action === "write" && needsArrow(payload.file?.name) && !engine.arrow) await enableArrow();
+  await gate;
+  await booted;
+  return send(worker, action, payload, transfer);
 }

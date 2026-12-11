@@ -1,44 +1,66 @@
 // Runs DataSentry inside Pyodide (Python compiled to WebAssembly) in a background
 // thread so the interface stays responsive. Files are written to Pyodide's
 // in-memory file system for this session only; nothing is uploaded anywhere.
+//
+// The runtime is served from this site (pyodide/), not a third-party CDN, so
+// the app works on any network that can reach the site. Large packages that only
+// some actions need load on demand: plotly for full reports, and pyarrow for
+// Parquet. pandas only sees pyarrow if it is loaded first, so for Parquet the
+// page restarts this worker with ?arrow=1 and carries the session's files over.
 
-const PYODIDE_VERSION = "314.0.8";
-const params = new URL(self.location.href).searchParams;
-// A local copy of Pyodide may be used only when developing on localhost.
-const isLocal = ["localhost", "127.0.0.1"].includes(self.location.hostname);
-const INDEX_URL = (isLocal && params.get("pyodide")) || `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
-
-const { loadPyodide } = await import(INDEX_URL + "pyodide.mjs");
+const WITH_ARROW = new URL(self.location.href).searchParams.get("arrow") === "1";
+const INDEX_URL = new URL("pyodide/", self.location.href).href;
+const STARTUP_PACKAGES = ["pandas", "numpy", "pydantic", "jinja2", "micropip", "narwhals", "packaging"];
+const SLOW_AFTER_MS = 45000;
 
 let py = null;
+let manifest = null;
 const post = (msg, transfer = []) => self.postMessage(msg, transfer);
 const progress = (step, text) => post({ type: "progress", step, text });
+const url = (file) => new URL(file, self.location.href).href;
 
 async function boot() {
-  progress(1, "Starting the analysis engine");
-  py = await loadPyodide({ indexURL: INDEX_URL });
-  progress(2, "Loading data libraries");
-  await py.loadPackage(["pandas", "numpy", "pydantic", "jinja2", "micropip", "pyarrow", "narwhals", "packaging"]);
-  progress(3, "Loading detectors");
-  const wheel = await (await fetch("wheel.json", { cache: "no-cache" })).json();
-  const engine = await (await fetch("engine.py", { cache: "no-cache" })).text();
-  const urls = [...wheel.deps, wheel.file].map((f) => new URL(f, self.location.href).href);
-  await py.pyimport("micropip").install(urls, { deps: false });
-  py.FS.mkdirTree("/data/out");
-  py.FS.writeFile("/engine.py", engine);
-  py.runPython("import sys; sys.path.insert(0, '/'); import engine, datasentry");
-  post({
-    type: "ready",
-    version: py.runPython("datasentry.__version__"),
-    runtime: PYODIDE_VERSION,
-    samples: JSON.parse(py.pyimport("engine").samples()),
-  });
+  const slow = setTimeout(() => post({ type: "slow" }), SLOW_AFTER_MS);
+  try {
+    progress(1, "Downloading the analysis engine");
+    const { loadPyodide } = await import(INDEX_URL + "pyodide.mjs");
+    py = await loadPyodide({ indexURL: INDEX_URL });
+    progress(2, "Loading data libraries");
+    await py.loadPackage(WITH_ARROW ? ["pyarrow", ...STARTUP_PACKAGES] : STARTUP_PACKAGES, { messageCallback: () => {} });
+    progress(3, "Loading detectors");
+    manifest = await (await fetch("wheel.json", { cache: "no-cache" })).json();
+    const engine = await (await fetch("engine.py", { cache: "no-cache" })).text();
+    await py.pyimport("micropip").install.callKwargs([...manifest.deps, manifest.file].map(url), { deps: false });
+    py.FS.mkdirTree("/data/out");
+    py.FS.writeFile("/engine.py", engine);
+    py.runPython("import sys; sys.path.insert(0, '/'); import engine, datasentry");
+    post({
+      type: "ready",
+      version: py.runPython("datasentry.__version__"),
+      runtime: manifest.pyodide,
+      arrow: WITH_ARROW,
+      samples: JSON.parse(py.pyimport("engine").samples()),
+    });
+  } finally {
+    clearTimeout(slow);
+  }
 }
 
 const ready = boot().catch((err) => {
   post({ type: "fatal", message: String(err && err.message ? err.message : err) });
   throw err;
 });
+
+// plotly is pure Python, so it can be installed whenever a report is first opened.
+let plotly = null;
+const ensurePlotly = () => (plotly ||= py.pyimport("micropip").install.callKwargs(url(manifest.lazy.plotly), { deps: false }));
+
+function listFiles(dir) {
+  return py.FS.readdir(dir).filter((n) => n !== "." && n !== "..").flatMap((name) => {
+    const path = `${dir}/${name}`;
+    return py.FS.isDir(py.FS.stat(path).mode) ? listFiles(path) : [path];
+  });
+}
 
 let counter = 0;
 function writeFile(file) {
@@ -57,17 +79,34 @@ function cleanError(err) {
   return last.replace(/^[\w.]+(Error|Exception): /, "");
 }
 
+const engine = () => py.pyimport("engine");
 const handlers = {
   write: ({ file }) => ({ path: writeFile(file) }),
-  sample: ({ sample }) => ({ paths: py.pyimport("engine").make_sample(sample).toJs() }),
-  inspect: ({ main, test, target }) => JSON.parse(py.pyimport("engine").inspect(main, test ?? undefined, target || undefined)),
-  html: ({ report }) => ({ html: py.pyimport("engine").report_html(report) }),
+  sample: ({ sample }) => ({ paths: engine().make_sample(sample).toJs() }),
+  inspect: ({ main, test, target }) => JSON.parse(engine().inspect(main, test ?? undefined, target || undefined)),
+  html: async ({ report }) => {
+    await ensurePlotly();
+    return { html: engine().report_html(report) };
+  },
   fix: ({ main, target, includeSuspected }) => {
-    const result = JSON.parse(py.pyimport("engine").fix(main, target || undefined, !!includeSuspected));
+    const result = JSON.parse(engine().fix(main, target || undefined, !!includeSuspected));
     const bytes = py.FS.readFile(result.file);
     return { result, bytes, transfer: [bytes.buffer] };
   },
-  remove: ({ path }) => { py.pyimport("engine").remove(path); return {}; },
+  remove: ({ path }) => { engine().remove(path); return {}; },
+  // Hand the session's files to a replacement worker (see WITH_ARROW above).
+  snapshot: () => {
+    const files = listFiles("/data").map((path) => ({ path, bytes: py.FS.readFile(path) }));
+    return { files, counter, transfer: files.map((f) => f.bytes.buffer) };
+  },
+  restore: ({ files, counter: last }) => {
+    for (const { path, bytes } of files) {
+      py.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+      py.FS.writeFile(path, bytes);
+    }
+    counter = Math.max(counter, last);
+    return {};
+  },
 };
 
 self.onmessage = async ({ data }) => {
@@ -76,7 +115,7 @@ self.onmessage = async ({ data }) => {
     await ready;
     const handler = handlers[action];
     if (!handler) throw new Error(`Unknown action ${action}`);
-    const { transfer = [], ...result } = handler(data);
+    const { transfer = [], ...result } = await handler(data);
     post({ type: "result", id, result }, transfer);
   } catch (err) {
     post({ type: "error", id, message: cleanError(err) });

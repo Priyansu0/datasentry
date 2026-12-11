@@ -45,7 +45,7 @@ function renderEngine() {
     ? `<span class="engine-dot"></span><span><b>Engine ready</b><span class="muted">DataSentry ${esc(engine.version)}</span></span>`
     : status === "failed"
       ? `<span class="engine-dot"></span><span><b>Engine unavailable</b><span class="muted">See the notice on the page</span></span>`
-      : `<span class="spinner"></span><span><b>Starting engine</b><span class="muted">${esc(engine.text)} · step ${engine.step || 1} of 3</span></span>`;
+      : `<span class="spinner"></span><span><b>${engine.slow ? "Still loading" : "Starting engine"}</b><span class="muted">${esc(engine.text)} · step ${engine.step || 1} of 3</span></span>`;
 }
 
 function applyTheme() {

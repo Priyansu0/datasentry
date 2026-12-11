@@ -325,6 +325,8 @@ input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; margin:
 .notice { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) var(--s4); border: 1px solid var(--info-border); background: var(--info-bg); border-radius: var(--r); margin-bottom: var(--s4); color: var(--text-2); }
 .notice .icon { color: var(--info); margin-top: 2px; }
 .notice-error { border-color: var(--crit-border); background: var(--crit-bg); }
+.notice-warn { border-color: var(--warn-border); background: var(--warn-bg); }
+.notice-warn .icon { color: var(--warn); }
 .notice-error .icon { color: var(--crit); }
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: var(--s7) var(--s4); }
 .empty-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--r); background: var(--neutral-bg); color: var(--muted); margin-bottom: var(--s3); }

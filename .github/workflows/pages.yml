@@ -26,6 +26,12 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install build mkdocs-material
+      # The Pyodide runtime is bundled into the site; keep the release download.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/datasentry-site
+          key: pyodide-${{ hashFiles('scripts/build_site.py') }}
+          restore-keys: pyodide-
       - run: python scripts/build_site.py
       - uses: actions/upload-pages-artifact@v3
         with:
