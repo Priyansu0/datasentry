@@ -3,8 +3,9 @@
 </p>
 
 <p align="center">
-  <b>Find, explain and fix problems in machine-learning data before they reach your model.</b><br>
-  Quality issues · leakage · mislabelled rows · personal data · drift · LLM fine-tuning files
+  <b>Data quality checks for machine learning.</b><br>
+  Find, explain and fix dataset problems before they reach your model, entirely on your own machine.<br>
+  <sub>Leakage · wrong labels · personal data · drift · broken values · LLM fine-tuning files</sub>
 </p>
 
 <p align="center">

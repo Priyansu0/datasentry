@@ -1,6 +1,6 @@
 name: DataSentry dataset quality gate
 description: Inspect datasets for quality problems, leakage and drift, and fail the job if they do not meet your quality gate.
-author: DataSentry contributors
+author: Priyansu Thapa
 branding:
   icon: shield
   color: blue

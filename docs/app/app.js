@@ -34,7 +34,7 @@
 
   worker.onmessage = ({ data }) => {
     if (data.type === "progress") {
-      $("engine-text").textContent = `${data.text}… (step ${data.step} of 3, first visit only)`;
+      $("engine-text").textContent = `${data.text} (step ${data.step} of 3)`;
       return;
     }
     if (data.type === "ready") {
@@ -70,8 +70,8 @@
   }
 
   function busy(on, label) {
-    document.querySelectorAll("button, select, input").forEach((el) => {
-      if (!el.closest("dialog")) el.disabled = on;
+    document.querySelectorAll("#check button, #check input, #results button, #results select").forEach((el) => {
+      el.disabled = on;
     });
     if (on) {
       $("engine").classList.remove("ready");
@@ -170,7 +170,7 @@
   function renderIssues(s) {
     const list = s.issues.filter((i) => filter === "all" || i.severity === filter);
     if (!s.issues.length) {
-      $("issues").innerHTML = `<li class="empty">✓ No problems found. This dataset looks healthy.</li>`;
+      $("issues").innerHTML = `<li class="empty">No problems found. This dataset looks healthy.</li>`;
       return;
     }
     $("issues").innerHTML = list.map((i) => {
@@ -239,7 +239,7 @@
       const gain = result.before != null && result.after != null
         ? `<p class="gain">Score ${result.before} → ${result.after}</p>` : "";
       panel.innerHTML = result.actions.length ? `
-        <h3>✨ ${result.actions.length} fix${result.actions.length === 1 ? "" : "es"} applied</h3>
+        <h3>${result.actions.length} fix${result.actions.length === 1 ? "" : "es"} applied</h3>
         ${gain}
         <ul>${result.actions.map((a) => `<li>${rich(a.title)}${a.confidence === "suspected" ? " <span class=\"conf suspected\">suspected</span>" : ""}</li>`).join("")}</ul>
         ${result.needs_review.length ? `<p class="muted"><b>Left for you to decide</b> (changing these automatically could hide a real problem):</p>
@@ -290,6 +290,13 @@
 
   document.querySelectorAll("[data-sample]").forEach((btn) => {
     btn.onclick = () => run({ action: "sample", payload: { sample: btn.dataset.sample } }, `Checking the “${btn.textContent}” sample`);
+  });
+
+  document.querySelectorAll(".tabs [data-tab]").forEach((tab) => {
+    tab.onclick = () => {
+      document.querySelectorAll(".tabs [data-tab]").forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
+      document.querySelectorAll("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== tab.dataset.tab; });
+    };
   });
 
   $("target").onchange = (ev) => rerunWithTarget(ev.target.value);

@@ -5,15 +5,15 @@ build-backend = "hatchling.build"
 [project]
 name = "datasentry"
 version = "1.1.0"
-description = "Find quality problems, leakage and drift in ML datasets before they reach your model."
+description = "Data quality checks for machine learning: find, explain and fix dataset problems before they reach your model."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "DataSentry contributors" }]
+authors = [{ name = "Priyansu Thapa" }]
 keywords = ["data quality", "machine learning", "data validation", "leakage", "drift", "profiling", "mlops"]
 classifiers = [
-  "Development Status :: 5 - Production/Stable",
+  "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
   "Intended Audience :: Science/Research",
   "Operating System :: OS Independent",

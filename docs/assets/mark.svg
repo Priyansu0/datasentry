@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 68 68" role="img" aria-label="DataSentry">
+  <path d="M34 2 6 13v18c0 16.6 11.8 31.4 28 35.5C50.2 62.4 62 47.6 62 31V13L34 2Z" fill="#257de0"/>
+  <path d="M34 9 13 17.4V31c0 12.6 8.7 23.9 21 27.4V9Z" fill="#fff" opacity=".14"/>
+  <g fill="#fff">
+    <rect x="20" y="38" width="5" height="10" rx="1.5"/>
+    <rect x="28" y="31" width="5" height="17" rx="1.5"/>
+    <rect x="36" y="24" width="5" height="24" rx="1.5"/>
+  </g>
+  <path d="m40 35 4.5 4.5L53 30" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,27 +1,117 @@
-# DataSentry
+---
+title: Data quality checks for machine learning
+hide:
+  - navigation
+  - toc
+---
 
-DataSentry finds, explains and fixes problems in machine-learning data before you train on it:
-- missing and disguised values, duplicates and invalid types;
-- outliers and class imbalance;
-- train/test leakage;
-- mislabelled rows;
-- personal data;
-- broken text and chat fine-tuning files;
-- drift away from a known-good baseline;
-- corrupt or duplicated images.
+<div class="ds-hero" markdown>
 
-**[Try it in your browser →](https://priyansu0.github.io/datasentry/app/)** Drop in a CSV or Excel file and see the results in seconds. Nothing to install, and your file never leaves your computer.
+<span class="ds-eyebrow">Open source · MIT licensed</span>
 
-Or install it:
+# Find and fix dataset problems before they reach your model
 
-```bash
-pip install "datasentry @ git+https://github.com/Priyansu0/datasentry"
-datasentry demo                  # see it on sample data
-datasentry inspect ./my-dataset  # then on yours
-datasentry fix my-data.csv       # apply the safe fixes, with a reproducible script
-```
+<p class="ds-lead">DataSentry inspects tabular, text and image datasets for leakage, label errors, personal data, drift and more than 90 other issues. Every finding is explained and graded as confirmed or suspected, and safe fixes come with a reproducible script. It all runs on your own machine.</p>
 
-Every finding comes with an explanation and a suggested fix, and says whether it is **confirmed** (a fact) or **suspected** (a pattern to review). It all runs locally, with no uploads and no telemetry, and personal data is masked in every report.
+[Check a dataset in your browser](https://priyansu0.github.io/datasentry/app/){ .md-button .md-button--primary }
+[Get started](getting-started.md){ .md-button }
+
+<p class="ds-trust">No uploads · No telemetry · Personal data masked in every report</p>
+
+</div>
+
+## Why it matters
+
+Most model failures are data failures, and they fail silently. A test set that overlaps the training set inflates accuracy. A column that is only known after the outcome leaks the answer. A few hundred wrong labels cap what any model can learn. A file that quietly changed upstream breaks a model in production. DataSentry finds these problems in seconds and tells you what to do about each one.
+
+## What it checks
+
+<div class="grid cards" markdown>
+
+-   :material-source-branch-remove:{ .lg .middle } **Leakage between splits**
+
+    ---
+
+    Rows, entities and near-copies shared between train and test, and features that give the answer away.
+
+    [:octicons-arrow-right-24: Catching leakage](tutorials/03-leakage.md)
+
+-   :material-tag-off-outline:{ .lg .middle } **Wrong labels**
+
+    ---
+
+    Rows whose label disagrees with similar rows, found with a conservative nearest-neighbour check that stays quiet on clean data.
+
+    [:octicons-arrow-right-24: Checks and issue codes](detectors.md)
+
+-   :material-shield-account-outline:{ .lg .middle } **Personal data**
+
+    ---
+
+    Emails, card numbers, IBANs, phone numbers and IP addresses, in columns and inside free text, always masked in reports.
+
+    [:octicons-arrow-right-24: Personal data checks](privacy-checks.md)
+
+-   :material-auto-fix:{ .lg .middle } **Safe automatic fixes**
+
+    ---
+
+    Duplicates, placeholders, inconsistent spellings and mistyped columns are repaired, with a pandas script of every change.
+
+    [:octicons-arrow-right-24: Fixing data](fixing.md)
+
+-   :material-file-certificate-outline:{ .lg .middle } **Data contracts and drift**
+
+    ---
+
+    Save a baseline from known-good data and fail when new data changes schema, gains categories or drifts.
+
+    [:octicons-arrow-right-24: Data contracts](contracts.md)
+
+-   :material-message-text-outline:{ .lg .middle } **Text and LLM data**
+
+    ---
+
+    Broken chat fine-tuning files, repeated or truncated text, leftover HTML, mojibake and test prompts copied into training data.
+
+    [:octicons-arrow-right-24: Text and LLM data](text-and-llm.md)
+
+</div>
+
+## Use it where you work
+
+=== "Browser"
+
+    Open the [in-browser app](https://priyansu0.github.io/datasentry/app/), drop in a CSV, Excel, JSON or Parquet file and read the results. Nothing to install; the file never leaves your computer.
+
+=== "Command line"
+
+    ```bash
+    pip install "datasentry @ git+https://github.com/Priyansu0/datasentry"
+    datasentry inspect data.csv        # score, findings and an HTML report
+    datasentry fix data.csv            # safe fixes plus a reproducible script
+    ```
+
+=== "Python"
+
+    ```python
+    import datasentry
+
+    report = datasentry.inspect("train.csv", target="label")
+    print(report.score, report.grade)
+    report.to_html("report.html")
+    ```
+
+=== "CI"
+
+    ```yaml
+    - uses: Priyansu0/datasentry@main
+      with:
+        path: data/
+        min-score: 80
+    ```
+
+## Documentation
 
 | I want to… | Read |
 |---|---|

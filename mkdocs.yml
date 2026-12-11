@@ -1,15 +1,62 @@
 site_name: DataSentry
-site_description: Find quality problems, leakage and drift in ML datasets.
+site_description: Open-source data quality checks for machine learning. Find, explain and fix dataset problems before they reach your model, entirely on your own machine.
 site_url: https://priyansu0.github.io/datasentry/
 repo_url: https://github.com/Priyansu0/datasentry
 theme:
   name: material
-  logo: assets/logo.svg
+  logo: assets/mark.svg
+  favicon: assets/mark.svg
+  font: false            # system fonts; no requests to Google Fonts
+  icon:
+    repo: fontawesome/brands/github
   palette:
-    primary: blue
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.tabs.link
+    - toc.follow
+extra_css:
+  - stylesheets/extra.css
+extra:
+  generator: false
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/Priyansu0/datasentry
+      name: DataSentry on GitHub
+copyright: DataSentry is open source under the MIT licence. Copyright &copy; 2026 Priyansu Thapa.
 markdown_extensions:
   - admonition
+  - attr_list
+  - md_in_html
   - tables
+  - pymdownx.details
+  - pymdownx.inlinehilite
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
   - toc:
       permalink: true
   - pymdownx.superfences:
