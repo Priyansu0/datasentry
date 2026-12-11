@@ -1,5 +1,5 @@
 // Screens. Each view returns HTML for the content area and binds its own events.
-import { call, engine } from "./engine.js";
+import { call, downloadText, engine } from "./engine.js";
 import { icon } from "./icons.js";
 import {
   ACCEPTED, addFiles, allFindings, cancelFile, changed, clearFiles, completedScans, deleteAllScans, deleteScan,
@@ -13,6 +13,12 @@ import {
 } from "./ui.js";
 
 // ---- Shared pieces ------------------------------------------------------------------
+
+// Live download counter inside the start-up notice (updated in place by app.js).
+function progressNote() {
+  const text = downloadText();
+  return text ? `, <span data-download>${text}</span>` : "";
+}
 
 function header(title, subtitle = "", actions = "", crumbs = []) {
   const trail = crumbs.length
@@ -64,9 +70,9 @@ function engineNotReady() {
   }
   if (engine.status !== "ready") {
     if (engine.slow) {
-      return `<div class="notice notice-warn">${icon("info")}<div><b>The analysis engine is taking longer than usual to load</b> (${esc(engine.text)}). The first visit downloads about 25 MB, which the browser then keeps for later visits. On a slow or filtered network this can take a few minutes; if it does not finish, reload the page or use the <a href="../getting-started/">command-line tool</a>.</div></div>`;
+      return `<div class="notice notice-warn">${icon("info")}<div><b>The analysis engine is taking longer than usual to load</b> (${esc(engine.text)}${progressNote()}). The first visit downloads about 25 MB, which each browser keeps for later visits. On a slow connection this can take several minutes; while the number above keeps rising it is still working. If it stops, reload the page or use the <a href="../getting-started/">command-line tool</a>.</div></div>`;
     }
-    return `<div class="notice">${icon("info")}<div>The analysis engine is starting (${esc(engine.text)}). The first visit downloads about 25 MB; later visits load from the browser's cache. Files you add now are scanned as soon as it is ready.</div></div>`;
+    return `<div class="notice">${icon("info")}<div>The analysis engine is starting (${esc(engine.text)}${progressNote()}). The first visit downloads about 25 MB; later visits load from the browser's cache. Files you add now are scanned as soon as it is ready.</div></div>`;
   }
   return "";
 }

@@ -14,10 +14,19 @@ export const engine = {
   error: null,
   slow: false,
   arrow: false, // whether the running engine can read Parquet
+  received: 0, // bytes downloaded while starting
+  total: 0,
 };
 
-function emit() {
-  listeners.forEach((fn) => fn(engine));
+const MB = (n) => (n / 1e6).toFixed(1);
+// "6.2 of 24.1 MB" while the start-up download is in progress, otherwise "".
+export function downloadText() {
+  if (!engine.total || engine.status !== "loading" || engine.step > 2) return "";
+  return `${MB(Math.min(engine.received, engine.total))} of ${MB(engine.total)} MB`;
+}
+
+function emit(kind = "status") {
+  listeners.forEach((fn) => fn(engine, kind));
 }
 
 function start(withArrow) {
@@ -30,6 +39,10 @@ function start(withArrow) {
     if (data.type === "progress") {
       Object.assign(engine, { step: data.step, text: data.text });
       emit();
+    } else if (data.type === "bytes") {
+      engine.received = data.received;
+      if (data.total) engine.total = data.total;
+      emit("bytes");
     } else if (data.type === "slow") {
       engine.slow = true;
       emit();

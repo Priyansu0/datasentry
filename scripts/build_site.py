@@ -82,20 +82,24 @@ def closure(lock: dict, names: list[str]) -> set[str]:
 
 
 def copy_pyodide(dest: Path) -> int:
+    """Copy the runtime and packages; return the bytes the app downloads at start-up."""
     src = pyodide_source()
     dest.mkdir(parents=True, exist_ok=True)
+    startup = 0
     for name in CORE_FILES:
         shutil.copy(src / name, dest / name)
+        startup += (dest / name).stat().st_size
     lock = json.loads((src / "pyodide-lock.json").read_text())
-    total = 0
+    at_start = closure(lock, PACKAGES)
     for name in sorted(closure(lock, PACKAGES + ON_DEMAND)):
         pkg = lock["packages"][name]
         data = (src / pkg["file_name"]).read_bytes()
         if hashlib.sha256(data).hexdigest() != pkg["sha256"]:
             raise SystemExit(f"Checksum mismatch for {pkg['file_name']}")
         (dest / pkg["file_name"]).write_bytes(data)
-        total += len(data)
-    return total
+        if name in at_start:
+            startup += len(data)
+    return startup
 
 
 def main() -> None:
@@ -114,15 +118,17 @@ def main() -> None:
         for wheel in [*wheels, *lazy.values()]:
             shutil.copy(wheel, app / wheel.name)
     main_wheel = next(w.name for w in wheels if w.name.startswith("datasentry-"))
+    startup = copy_pyodide(app / "pyodide") + sum(w.stat().st_size for w in app.glob("*.whl") if w.name in {x.name for x in wheels})
     manifest = {
         "file": main_wheel,
         "deps": [w.name for w in wheels if w.name != main_wheel],
         "lazy": {name: path.name for name, path in lazy.items()},
         "pyodide": PYODIDE_VERSION,
+        # Shown as download progress; the browser counts decoded bytes, so these are file sizes.
+        "startup_bytes": startup,
     }
     (app / "wheel.json").write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
-    size = copy_pyodide(app / "pyodide")
-    print(f"Site written to {SITE}: {main_wheel}, Pyodide {PYODIDE_VERSION} ({size / 1e6:.1f} MB of packages)")
+    print(f"Site written to {SITE}: {main_wheel}, Pyodide {PYODIDE_VERSION} ({startup / 1e6:.1f} MB at start-up)")
 
 
 if __name__ == "__main__":

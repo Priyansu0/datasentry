@@ -19,21 +19,50 @@ const post = (msg, transfer = []) => self.postMessage(msg, transfer);
 const progress = (step, text) => post({ type: "progress", step, text });
 const url = (file) => new URL(file, self.location.href).href;
 
+// Count downloaded bytes so a slow connection shows movement, not a frozen spinner.
+let received = 0;
+let lastReport = 0;
+const realFetch = self.fetch.bind(self);
+function countedFetch(...args) {
+  return realFetch(...args).then((res) => {
+    if (!res.body) return res;
+    const reader = res.body.getReader();
+    const body = new ReadableStream({
+      async pull(controller) {
+        const { done, value } = await reader.read();
+        if (done) return controller.close();
+        received += value.byteLength;
+        const now = Date.now();
+        if (now - lastReport > 250) {
+          lastReport = now;
+          post({ type: "bytes", received });
+        }
+        controller.enqueue(value);
+      },
+      cancel: (reason) => reader.cancel(reason),
+    });
+    return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+  });
+}
+
 async function boot() {
   const slow = setTimeout(() => post({ type: "slow" }), SLOW_AFTER_MS);
   try {
+    manifest = await (await realFetch("wheel.json", { cache: "no-cache" })).json();
+    post({ type: "bytes", received: 0, total: manifest.startup_bytes || 0 });
+    self.fetch = countedFetch;
     progress(1, "Downloading the analysis engine");
     const { loadPyodide } = await import(INDEX_URL + "pyodide.mjs");
     py = await loadPyodide({ indexURL: INDEX_URL });
     progress(2, "Loading data libraries");
     await py.loadPackage(WITH_ARROW ? ["pyarrow", ...STARTUP_PACKAGES] : STARTUP_PACKAGES, { messageCallback: () => {} });
     progress(3, "Loading detectors");
-    manifest = await (await fetch("wheel.json", { cache: "no-cache" })).json();
     const engine = await (await fetch("engine.py", { cache: "no-cache" })).text();
     await py.pyimport("micropip").install.callKwargs([...manifest.deps, manifest.file].map(url), { deps: false });
     py.FS.mkdirTree("/data/out");
     py.FS.writeFile("/engine.py", engine);
     py.runPython("import sys; sys.path.insert(0, '/'); import engine, datasentry");
+    self.fetch = realFetch;
     post({
       type: "ready",
       version: py.runPython("datasentry.__version__"),

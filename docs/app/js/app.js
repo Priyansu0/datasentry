@@ -1,5 +1,5 @@
 // Entry point: routing, the application shell and global behaviour.
-import { engine, onEngine } from "./engine.js";
+import { downloadText, engine, onEngine } from "./engine.js";
 import { icon } from "./icons.js";
 import { changed, completedScans, init, openIssues, state, subscribe } from "./state.js";
 import { $, $$, esc } from "./ui.js";
@@ -45,7 +45,7 @@ function renderEngine() {
     ? `<span class="engine-dot"></span><span><b>Engine ready</b><span class="muted">DataSentry ${esc(engine.version)}</span></span>`
     : status === "failed"
       ? `<span class="engine-dot"></span><span><b>Engine unavailable</b><span class="muted">See the notice on the page</span></span>`
-      : `<span class="spinner"></span><span><b>${engine.slow ? "Still loading" : "Starting engine"}</b><span class="muted">${esc(engine.text)} · step ${engine.step || 1} of 3</span></span>`;
+      : `<span class="spinner"></span><span><b>${engine.slow ? "Still loading" : "Starting engine"}</b><span class="muted">${esc(engine.text)} · ${downloadText() ? `<span data-download>${downloadText()}</span>` : `step ${engine.step || 1} of 3`}</span></span>`;
 }
 
 function applyTheme() {
@@ -95,7 +95,17 @@ $("#report-dialog").addEventListener("close", () => { $("#report-frame").srcdoc 
 
 window.addEventListener("hashchange", render);
 subscribe(render);
-onEngine(() => { renderEngine(); changed(); });
+onEngine((_, kind) => {
+  // Byte counts arrive several times a second: update the counters, not the page.
+  if (kind === "bytes") {
+    const text = downloadText();
+    if (text && document.querySelector("[data-download]")) $$("[data-download]").forEach((el) => { el.textContent = text; });
+    else renderEngine();
+    return;
+  }
+  renderEngine();
+  changed();
+});
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
 
 renderEngine();
