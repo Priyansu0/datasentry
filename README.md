@@ -14,6 +14,11 @@
   <img src="https://img.shields.io/badge/runs-100%25%20locally-success" alt="Runs locally">
 </p>
 
+<p align="center">
+  <a href="https://priyansu0.github.io/datasentry/app/"><b>▶ Try it in your browser</b></a> · nothing to install, your file never leaves your computer<br>
+  <a href="https://priyansu0.github.io/datasentry/">Documentation</a>
+</p>
+
 ```bash
 pip install "datasentry @ git+https://github.com/Priyansu0/datasentry"
 datasentry demo                      # see it work on sample data in 10 seconds
@@ -185,7 +190,7 @@ check_before_training(train_dataset, min_score=80)
 | **Leakage** | train/test overlap (exact, perceptual for images, normalised for text), shared customers or patients across splits, features that predict the target, data sorted by label, overlapping time periods |
 | **Privacy** | emails, card numbers, IBANs, SSNs, phone numbers, IP addresses, personal data in free text, sensitive column names |
 
-Run `datasentry detectors` for the list, or read the [full catalogue](https://github.com/Priyansu0/datasentry/blob/main/docs/detectors.md).
+Run `datasentry detectors` for the list, or read the [full catalogue](https://priyansu0.github.io/datasentry/detectors/).
 
 ## Supported data
 
@@ -215,7 +220,7 @@ fail_on = ["critical"]
 
 ## How the score works
 
-The score starts at 100. Each issue subtracts 20 (critical), 6 (warning) or 1 (info, capped at 5 in total). Suspected findings count 0.6×, and the penalty grows with the share of affected rows. Every report lists the exact penalty of each issue, so the number is never a black box. See [scoring](https://github.com/Priyansu0/datasentry/blob/main/docs/scoring.md).
+The score starts at 100. Each issue subtracts 20 (critical), 6 (warning) or 1 (info, capped at 5 in total). Suspected findings count 0.6×, and the penalty grows with the share of affected rows. Every report lists the exact penalty of each issue, so the number is never a black box. See [scoring](https://priyansu0.github.io/datasentry/scoring/).
 
 ## Dashboard
 
@@ -247,7 +252,7 @@ flowchart LR
     F --> J[Dashboard]
 ```
 
-Each detector is a small, independent class; a broken one is reported and skipped, never crashing the run. Adding your own takes about 20 lines; see [writing detectors](https://github.com/Priyansu0/datasentry/blob/main/docs/writing-detectors.md).
+Each detector is a small, independent class; a broken one is reported and skipped, never crashing the run. Adding your own takes about 20 lines; see [writing detectors](https://priyansu0.github.io/datasentry/writing-detectors/).
 
 ## Performance
 
@@ -263,16 +268,16 @@ Expensive checks (label errors, privacy) work on samples, so they stay fast on l
 
 ## Documentation
 
-[Getting started](https://github.com/Priyansu0/datasentry/blob/main/docs/getting-started.md) ·
-[Fixing data](https://github.com/Priyansu0/datasentry/blob/main/docs/fixing.md) ·
-[Privacy](https://github.com/Priyansu0/datasentry/blob/main/docs/privacy-checks.md) ·
-[Data contracts](https://github.com/Priyansu0/datasentry/blob/main/docs/contracts.md) ·
-[Text & LLM data](https://github.com/Priyansu0/datasentry/blob/main/docs/text-and-llm.md) ·
-[Data sources](https://github.com/Priyansu0/datasentry/blob/main/docs/data-sources.md) ·
-[CLI](https://github.com/Priyansu0/datasentry/blob/main/docs/cli.md) ·
-[Python API](https://github.com/Priyansu0/datasentry/blob/main/docs/python-sdk.md) ·
-[CI](https://github.com/Priyansu0/datasentry/blob/main/docs/github-actions.md) ·
-[Tutorials](https://github.com/Priyansu0/datasentry/blob/main/docs/tutorials/01-first-inspection.md)
+[Getting started](https://priyansu0.github.io/datasentry/getting-started/) ·
+[Fixing data](https://priyansu0.github.io/datasentry/fixing/) ·
+[Privacy](https://priyansu0.github.io/datasentry/privacy-checks/) ·
+[Data contracts](https://priyansu0.github.io/datasentry/contracts/) ·
+[Text & LLM data](https://priyansu0.github.io/datasentry/text-and-llm/) ·
+[Data sources](https://priyansu0.github.io/datasentry/data-sources/) ·
+[CLI](https://priyansu0.github.io/datasentry/cli/) ·
+[Python API](https://priyansu0.github.io/datasentry/python-sdk/) ·
+[CI](https://priyansu0.github.io/datasentry/github-actions/) ·
+[Tutorials](https://priyansu0.github.io/datasentry/tutorials/01-first-inspection/)
 
 ## Roadmap
 

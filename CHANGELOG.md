@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Website with an in-browser app** at <https://priyansu0.github.io/datasentry/app/>: drop a CSV, Excel, JSON or Parquet file and get the score, every finding with its explanation, the full HTML report, and the safe fixes with a cleaned file and script to download. It runs the real DataSentry package with Pyodide, so files never leave the visitor's computer. A test file can be added to check for train/test leakage, and four sample datasets show each kind of problem.
+- The documentation is now published as a website at <https://priyansu0.github.io/datasentry/>, built and deployed by the `Website` workflow on every push to `main`.
+
 ## [1.1.0] — 2026-12-11
 
 ### Added

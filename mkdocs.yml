@@ -1,5 +1,6 @@
 site_name: DataSentry
 site_description: Find quality problems, leakage and drift in ML datasets.
+site_url: https://priyansu0.github.io/datasentry/
 repo_url: https://github.com/Priyansu0/datasentry
 theme:
   name: material
@@ -18,6 +19,7 @@ markdown_extensions:
           format: !!python/name:pymdownx.superfences.fence_code_format
 nav:
   - Home: index.md
+  - Try it in your browser: https://priyansu0.github.io/datasentry/app/
   - Getting started: getting-started.md
   - Tutorials:
       - 1. Your first inspection: tutorials/01-first-inspection.md

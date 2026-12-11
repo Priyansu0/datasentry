@@ -58,7 +58,7 @@ datasentry = "datasentry.cli.main:app"
 
 [project.urls]
 Homepage = "https://github.com/Priyansu0/datasentry"
-Documentation = "https://github.com/Priyansu0/datasentry/tree/main/docs"
+Documentation = "https://priyansu0.github.io/datasentry/"
 Issues = "https://github.com/Priyansu0/datasentry/issues"
 Changelog = "https://github.com/Priyansu0/datasentry/blob/main/CHANGELOG.md"
 

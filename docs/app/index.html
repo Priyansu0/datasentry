@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DataSentry: check your dataset in the browser</title>
+  <meta name="description" content="Drop a CSV or Excel file and find duplicates, leakage, label errors, personal data and broken values. Runs entirely in your browser; your data is never uploaded.">
+  <link rel="icon" href="../assets/logo.svg">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./"><img src="../assets/logo.svg" alt="DataSentry" height="40"></a>
+    <nav>
+      <a href="../getting-started/">Docs</a>
+      <a href="https://github.com/Priyansu0/datasentry">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Check your dataset before it reaches your model</h1>
+      <p class="lead">Drop a CSV or Excel file. DataSentry finds duplicates, leakage, wrong labels, personal data and broken values, explains why each one matters, and fixes the safe ones for you.</p>
+      <p class="privacy"><span aria-hidden="true">🔒</span> Runs entirely in your browser. Your file is never uploaded.</p>
+    </section>
+
+    <section class="card upload" id="upload">
+      <label class="drop" id="drop" tabindex="0">
+        <input type="file" id="file" accept=".csv,.tsv,.txt,.xlsx,.xls,.json,.jsonl,.parquet" hidden>
+        <span class="drop-icon" aria-hidden="true">⬆</span>
+        <strong>Drop a file here or <u>choose one</u></strong>
+        <span class="muted">CSV, TSV, Excel, JSON, JSON Lines or Parquet</span>
+      </label>
+      <div class="test-row">
+        <label class="check"><input type="checkbox" id="use-test"> I also have a test file. Check it for leakage between the two.</label>
+        <label class="small-file" id="test-picker" hidden>
+          <input type="file" id="test-file" accept=".csv,.tsv,.txt,.xlsx,.xls,.json,.jsonl,.parquet">
+        </label>
+      </div>
+      <div class="samples">
+        <span class="muted">No data at hand? Try a sample:</span>
+        <button class="chip" data-sample="customers">Messy customer table</button>
+        <button class="chip" data-sample="tickets">Support tickets with personal data</button>
+        <button class="chip" data-sample="flowers">Flowers with wrong labels</button>
+        <button class="chip" data-sample="loans">Loans with train/test leakage</button>
+      </div>
+      <div class="engine" id="engine" role="status" aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="engine-text">Preparing the checker (first visit takes a moment)</span>
+      </div>
+    </section>
+
+    <section id="error" class="card error" hidden role="alert"></section>
+
+    <section id="results" hidden>
+      <div class="card summary">
+        <div class="score">
+          <svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
+            <circle cx="60" cy="60" r="52" class="ring-bg"/>
+            <circle cx="60" cy="60" r="52" class="ring" id="ring" transform="rotate(-90 60 60)"/>
+          </svg>
+          <div class="score-text"><span id="score">0</span><small>/100</small><span class="grade" id="grade">A</span></div>
+        </div>
+        <div class="meta">
+          <h2 id="name">dataset</h2>
+          <p class="muted" id="shape"></p>
+          <div class="counts" id="counts"></div>
+          <div class="target">
+            <label for="target">Label column</label>
+            <select id="target"></select>
+            <span class="muted small" id="target-note"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="primary" id="fix">✨ Fix safe issues</button>
+        <button id="open-report">Open full report</button>
+        <button id="download-report">Download report</button>
+      </div>
+
+      <div class="card fix" id="fix-panel" hidden></div>
+
+      <div class="card">
+        <div class="issues-head">
+          <h3>What we found</h3>
+          <div class="filters" id="filters" role="tablist"></div>
+        </div>
+        <p class="muted small legend"><b>Confirmed</b> means measured directly. <b>Suspected</b> means a heuristic flagged it, so please check it.</p>
+        <ul class="issues" id="issues"></ul>
+      </div>
+    </section>
+
+    <section class="how">
+      <div>
+        <h3>1. Inspect</h3>
+        <p>More than 90 checks: missing values, duplicates, leakage between splits, wrong labels, personal data, drift, broken text and more.</p>
+      </div>
+      <div>
+        <h3>2. Understand</h3>
+        <p>Every finding says what is wrong, why it matters for your model and how to fix it. Confirmed findings are kept apart from suspected ones.</p>
+      </div>
+      <div>
+        <h3>3. Fix</h3>
+        <p>Safe problems are repaired automatically. You get the cleaned file plus a Python script showing every change.</p>
+      </div>
+    </section>
+
+    <section class="card cli">
+      <h3>Bigger data, images, databases or CI?</h3>
+      <p>Use the same checks from Python or the command line:</p>
+      <pre><code>pip install git+https://github.com/Priyansu0/datasentry
+datasentry inspect data.csv
+datasentry fix data.csv</code></pre>
+      <p><a href="../getting-started/">Read the getting-started guide →</a></p>
+    </section>
+  </main>
+
+  <footer>
+    <span>DataSentry <span id="version"></span> · open source (MIT) · made by <a href="https://github.com/Priyansu0">Priyansu Thapa</a></span>
+  </footer>
+
+  <dialog id="report-dialog">
+    <div class="dialog-bar">
+      <strong>Full report</strong>
+      <button id="close-report" aria-label="Close report">✕</button>
+    </div>
+    <iframe id="report-frame" title="DataSentry report" sandbox="allow-scripts allow-popups"></iframe>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

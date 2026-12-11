@@ -10,6 +10,10 @@ DataSentry finds, explains and fixes problems in machine-learning data before yo
 - drift away from a known-good baseline;
 - corrupt or duplicated images.
 
+**[Try it in your browser →](https://priyansu0.github.io/datasentry/app/)** Drop in a CSV or Excel file and see the results in seconds. Nothing to install, and your file never leaves your computer.
+
+Or install it:
+
 ```bash
 pip install "datasentry @ git+https://github.com/Priyansu0/datasentry"
 datasentry demo                  # see it on sample data
