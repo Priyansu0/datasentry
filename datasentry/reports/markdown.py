@@ -27,6 +27,14 @@ def report_markdown(report: Report, max_issues: int = 30) -> str:
             for s in report.splits
         ]
         out.append("")
+        shared = report.rows_shared_across_splits
+        if shared is not None:
+            out += [
+                "Duplicate rows are counted inside each split. "
+                + (f"**{shared:,} rows also appear in another split** (leakage)." if shared
+                   else "No rows are shared between splits."),
+                "",
+            ]
     if report.image_profile:
         ip = report.image_profile
         out += [f"Images: **{ip.total_images:,}** ({ip.readable_images:,} readable)", ""]

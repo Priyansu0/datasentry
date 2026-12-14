@@ -28,6 +28,8 @@ report = datasentry.inspect({"train": train, "test": test}, target="label")
 | `critical`, `warnings`, `info` | Findings filtered by severity. |
 | `issues_for(column=, severity=, category=, code=)` | Filter findings; `code` accepts globs. |
 | `splits` | One `SplitProfile` per split, each with `column_profiles`. |
+| `duplicate_rows_within_splits` | Rows repeated inside the same split (train against train, test against test). |
+| `rows_shared_across_splits` | Rows of one split that are exact copies of rows in another split, or `None` when that check did not run (a single split, or the check disabled). |
 | `image_profile` | Counts, classes, formats and sizes for image datasets. |
 | `target`, `target_inferred` | The label column and whether it was guessed. |
 | `notes`, `skipped_detectors` | What DataSentry assumed and which checks did not run. |
@@ -53,6 +55,13 @@ In Jupyter, a `Report` displays as a compact summary table.
 | `columns`, `split` | Where the issue is. |
 | `affected_rows`, `affected_fraction` | How much data is affected. |
 | `examples`, `details` | Sample values and raw numbers. |
+| `examples_are_rows` | `True` when `examples` are row labels (the DataFrame index) rather than values. |
+| `example_locations` | Where each example row is in the source file, such as `"line 602 of test.csv"` or `"row 14 of sheet 'train'"`. Empty for DataFrames and remote sources. |
+| `example_labels()` | Examples as people read them: `"index 600 (line 602 of test.csv)"`. |
+
+### Row numbers in examples
+
+pandas numbers rows 0, 1, 2, ... in the order it reads them, so the index is not the line in the file: the header takes a line, blank lines are skipped, and a quoted value can span several lines. When DataSentry reads a CSV or Excel file itself, it re-reads the file to find the line (CSV) or sheet row (Excel) where each example row starts, and shows both. If the number of records it finds does not match what pandas loaded, it shows only the index rather than a position that might be wrong. Use the index with `df.loc[...]`, and the line or row to find the record in an editor or spreadsheet.
 
 ## Quality gates
 

@@ -293,7 +293,7 @@ class ChatFormatDetector(Detector):
                 "the wrong format.",
                 suggestion=suggestion, fix_code=f"bad_rows = df.loc[{[_py(r) for r in rows[:10]]!r}]",
                 columns=[col], affected_rows=n, affected_fraction=n / ctx.n,
-                examples=[_py(r) for r in rows[:10]],
+                example_rows=[_py(r) for r in rows[:10]],
             ))
         return issues
 

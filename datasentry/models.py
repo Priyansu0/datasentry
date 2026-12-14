@@ -62,12 +62,30 @@ class Issue(BaseModel):
     affected_rows: int | None = None
     affected_fraction: float | None = None
     examples: list[Any] = Field(default_factory=list)
+    examples_are_rows: bool = Field(
+        default=False, description="True when the examples are row labels (the DataFrame index)."
+    )
+    example_locations: list[str | None] = Field(
+        default_factory=list,
+        description="Where each example row is in the source file, e.g. 'line 602 of test.csv'; "
+        "empty when the data did not come from a file or the position cannot be determined.",
+    )
     details: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("examples", "details", mode="before")
     @classmethod
     def _jsonable(cls, value: Any) -> Any:
         return to_builtin(value)
+
+    def example_labels(self) -> list[str]:
+        """Examples as shown to people: row labels read 'index 600 (line 602 of test.csv)'."""
+        if not self.examples_are_rows:
+            return [str(e) for e in self.examples]
+        labels = []
+        for i, example in enumerate(self.examples):
+            where = self.example_locations[i] if i < len(self.example_locations) else None
+            labels.append(f"index {example} ({where})" if where else f"index {example}")
+        return labels
 
     @property
     def key(self) -> str:
@@ -222,6 +240,22 @@ class Report(BaseModel):
     @property
     def n_columns(self) -> int:
         return max((s.columns for s in self.splits), default=0)
+
+    @property
+    def duplicate_rows_within_splits(self) -> int:
+        """Rows repeated inside the same split (train against train, test against test)."""
+        return sum(s.duplicate_rows for s in self.splits)
+
+    @property
+    def rows_shared_across_splits(self) -> int | None:
+        """Rows of later splits that are exact copies of rows in an earlier split.
+
+        None when the cross-split check did not run (a single split, or the check disabled),
+        so a summary never shows 0 for something that was not checked.
+        """
+        if len(self.splits) < 2 or "split_leakage" not in self.detectors_run:
+            return None
+        return sum(i.affected_rows or 0 for i in self.issues if i.code == "leakage.split_overlap")
 
     def issues_for(
         self,

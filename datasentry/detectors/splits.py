@@ -62,7 +62,7 @@ class SplitLeakageDetector(Detector):
                         f"{name} = merged[merged['_merge'] == 'left_only'].drop(columns='_merge')"
                     ),
                     split=name, affected_rows=n_exact, affected_fraction=n_exact / len(df),
-                    examples=list(df.index[exact.to_numpy()][:5]),
+                    example_rows=list(df.index[exact.to_numpy()][:5]),
                 ))
             # Same features, different label
             features = [c for c in common if c != ctx.target and c not in ctx.id_columns]

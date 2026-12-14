@@ -25,6 +25,13 @@ def report_text(report: Report, max_issues: int = 20) -> str:
             lines.append(
                 f"Split '{s.name}': {s.rows:,} rows × {s.columns} columns, "
                 f"{pct(s.missing_fraction)} missing cells, {plural(s.duplicate_rows, 'duplicate row')}"
+                + (" inside the split" if len(report.splits) > 1 else "")
+            )
+        shared = report.rows_shared_across_splits
+        if shared is not None:
+            lines.append(
+                f"Across splits: {plural(shared, 'row')} also in another split" if shared
+                else "Across splits: no rows shared between splits"
             )
     if report.target:
         lines.append(f"Target: {report.target}" + (" (inferred)" if report.target_inferred else ""))

@@ -15,6 +15,7 @@ import numpy as np
 
 import datasentry
 from datasentry import demo
+from datasentry.io.loader import TabularDataset
 from datasentry.io.writer import write_table
 from datasentry.models import Report
 
@@ -36,8 +37,11 @@ def _none(value):
     return value or None
 
 
-def _frame(path: str):
-    return next(iter(datasentry.load(path).splits.values()))
+def _split(path: str):
+    """The single table in ``path`` and the file it came from (so findings can name a line)."""
+    loaded = datasentry.load(path)
+    key = next(iter(loaded.splits))
+    return loaded.splits[key], loaded.files.get(key)
 
 
 def _issue(i) -> dict:
@@ -56,7 +60,7 @@ def _issue(i) -> dict:
         "split": i.split,
         "rows": i.affected_rows,
         "fraction": i.affected_fraction,
-        "examples": [str(e) for e in i.examples[:5]],
+        "examples": i.example_labels()[:5],
     }
 
 
@@ -106,8 +110,12 @@ def inspect(main: str, test: str | None = None, target: str | None = None) -> st
     test, target = _none(test), _none(target)
     name = Path(main).name
     if test:
-        source = {"train": _frame(main), "test": _frame(test)}
+        (train_df, train_file), (test_df, test_file) = _split(main), _split(test)
         name = f"{name} + {Path(test).name}"
+        source = TabularDataset(
+            name=name, splits={"train": train_df, "test": test_df}, source=name, is_split=True,
+            files={k: f for k, f in (("train", train_file), ("test", test_file)) if f is not None},
+        )
     else:
         source = main
     report = datasentry.inspect(source, target=target, name=name)

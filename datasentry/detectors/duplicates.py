@@ -44,7 +44,7 @@ class DuplicatesDetector(Detector):
                 "rows are genuine independent observations.",
                 fix_code="df = df.drop_duplicates()",
                 affected_rows=dups, affected_fraction=frac,
-                examples=_index_examples(df.index[dup_mask]),
+                example_rows=_index_examples(df.index[dup_mask]),
             ))
 
         # Duplicates once identifier columns are ignored
@@ -66,7 +66,7 @@ class DuplicatesDetector(Detector):
                     suggestion="Deduplicate on the non-ID columns.",
                     fix_code=f"df = df.drop_duplicates(subset=[c for c in df.columns if c not in {ids!r}])",
                     columns=ids, affected_rows=hidden, affected_fraction=hidden / n,
-                    examples=_index_examples(df.index[hidden_mask]),
+                    example_rows=_index_examples(df.index[hidden_mask]),
                 ))
 
         # Same features, different label
@@ -101,7 +101,7 @@ class DuplicatesDetector(Detector):
                             "df[TARGET] = df.groupby(features)[TARGET].transform(lambda s: s.mode()[0])"
                         ).replace("TARGET", repr(ctx.target)),
                         columns=[ctx.target], affected_rows=conflicts, affected_fraction=conflicts / n,
-                        examples=_index_examples(labeled.index[rows.to_numpy()]) if conflicts else [],
+                        example_rows=_index_examples(labeled.index[rows.to_numpy()]) if conflicts else None,
                     ))
 
         issues.extend(self._duplicate_columns(ctx))

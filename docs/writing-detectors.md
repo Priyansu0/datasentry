@@ -68,6 +68,7 @@ Override `skip_reason(ctx)` to return a string when the detector does not apply.
 3. Always fill `description`, `why` and `suggestion`.
 4. Add a test proving the detector is quiet on clean data.
 5. Vectorise; use `ctx.sample()` for anything heavier than linear.
+6. When the examples are rows, pass their index labels as `example_rows=` instead of `examples=`. Reports then show each one as `index 600 (line 602 of test.csv)` when the data came from a file.
 
 ## Shipping a detector as a plugin
 

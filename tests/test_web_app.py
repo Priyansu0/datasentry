@@ -49,6 +49,8 @@ def test_train_test_pair_and_target(engine):
     assert summary["target"] == "defaulted"
     assert [s["name"] for s in summary["splits"]] == ["train", "test"]
     assert any(i["code"].startswith("leakage") for i in summary["issues"])
+    overlap = next(i for i in summary["issues"] if i["code"] == "leakage.split_overlap")
+    assert overlap["examples"][0] == "index 600 (line 602 of test.csv)"
 
 
 def test_sensitive_values_never_leave_the_engine(engine):

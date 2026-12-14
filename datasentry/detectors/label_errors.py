@@ -164,5 +164,5 @@ class LabelErrorDetector(Detector):
             fix_code=f"to_review = df.loc[{example_rows!r}]",
             columns=[ctx.target],
             affected_rows=len(flagged), affected_fraction=share,
-            examples=example_rows, details={"rows": rows, "balanced_accuracy": float(np.mean(recalls))},
+            example_rows=example_rows, details={"rows": rows, "balanced_accuracy": float(np.mean(recalls))},
         )]

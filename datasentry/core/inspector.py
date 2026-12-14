@@ -15,6 +15,7 @@ from ..config import Config, resolve_config
 from ..detectors.base import DatasetContext, ImageContext, SplitContext, get_detectors
 from ..errors import ConfigError
 from ..io.loader import ImageDataset, TabularDataset, load
+from ..io.positions import row_positions
 from ..models import Issue, Report, Severity, SkippedDetector, SplitProfile
 from .images import image_profile, scan_images
 from .profiler import looks_like_id_name, profile_split
@@ -74,6 +75,37 @@ def _run(detector, ctx, issues: list[Issue], skipped: list[SkippedDetector], ran
     issues.extend(found)
     if detector.name not in ran:
         ran.append(detector.name)
+
+
+def _locate_examples(issues: list[Issue], dataset: TabularDataset) -> None:
+    """Add the file line or sheet row of each example row, where it can be known for certain.
+
+    Only rows that still carry pandas' original 0, 1, 2, ... labels from reading a file can be
+    mapped back; DataFrames passed in directly keep just their index.
+    """
+    if not dataset.files:
+        return
+    only = next(iter(dataset.splits)) if len(dataset.splits) == 1 else None
+    positions: dict[str, list[int] | None] = {}
+    for issue in issues:
+        if not issue.examples_are_rows or not issue.examples:
+            continue
+        key = issue.split or only
+        source, df = dataset.files.get(key or ""), dataset.splits.get(key or "")
+        if source is None or df is None or key is None:
+            continue
+        if key not in positions:
+            index = df.index
+            original = isinstance(index, pd.RangeIndex) and index.start == 0 and index.step == 1
+            positions[key] = row_positions(source, len(df)) if original else None
+        found = positions[key]
+        if found is None:
+            continue
+        issue.example_locations = [
+            source.describe(found[e]) if isinstance(e, int) and not isinstance(e, bool) and 0 <= e < len(found)
+            else None
+            for e in issue.examples
+        ]
 
 
 def _finalise(report: Report, issues: list[Issue], config: Config) -> Report:
@@ -200,6 +232,7 @@ def _inspect_tabular(dataset: TabularDataset, cfg: Config) -> Report:
     if id_columns:
         notes.append("Treated as identifier columns: " + ", ".join(id_columns) + ".")
 
+    _locate_examples(issues, dataset)
     report = Report(
         datasentry_version=__version__, created_at=_now(), name=dataset.name, source=dataset.source,
         kind="tabular", target=target, target_inferred=inferred, splits=list(profiles.values()),

@@ -38,10 +38,17 @@ def render_report(console: Console, report: Report, *, max_issues: int = 25, ver
         if len(ip.splits) > 1:
             facts.add_row("Splits", ", ".join(f"{k} {v:,}" for k, v in ip.splits.items()))
     else:
+        multi = len(report.splits) > 1
         for s in report.splits:
-            label = "Shape" if len(report.splits) == 1 else f"Split {s.name}"
-            facts.add_row(label, f"{s.rows:,} rows × {s.columns} columns · {pct(s.missing_fraction)} missing · "
-                                 f"{plural(s.duplicate_rows, 'duplicate row')}")
+            label = f"Split {s.name}" if multi else "Shape"
+            dupes = f"{plural(s.duplicate_rows, 'duplicate')} inside" if multi else plural(s.duplicate_rows, "duplicate row")
+            facts.add_row(label, f"{s.rows:,} rows × {s.columns} columns · {pct(s.missing_fraction)} missing · {dupes}")
+        shared = report.rows_shared_across_splits
+        if shared is not None:
+            facts.add_row("Across splits", Text(
+                f"{plural(shared, 'row')} also in another split" if shared else "no rows shared between splits",
+                style="bold red" if shared else "",
+            ))
     if report.target:
         facts.add_row("Target", report.target + (" (inferred)" if report.target_inferred else ""))
     facts.add_row("Time", f"{report.duration_seconds:.2f}s")

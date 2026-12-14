@@ -42,7 +42,13 @@
           <div class="fact"><div class="k">Columns</div><div class="v">{{ r.n_columns }}</div></div>
           {% if r.splits | length > 1 %}<div class="fact"><div class="k">Splits</div><div class="v">{{ r.splits | map(attribute='name') | join(' · ') }}</div></div>{% endif %}
           <div class="fact"><div class="k">Missing cells</div><div class="v">{{ (r.splits | sum(attribute='missing_cells')) | intc }}</div></div>
-          <div class="fact"><div class="k">Duplicate rows</div><div class="v">{{ (r.splits | sum(attribute='duplicate_rows')) | intc }}</div></div>
+          {% if r.splits | length > 1 %}
+          <div class="fact"><div class="k">Duplicates within splits</div><div class="v">{{ r.duplicate_rows_within_splits | intc }}</div></div>
+          {% set shared = r.rows_shared_across_splits %}
+          <div class="fact{% if shared %} alert{% endif %}"><div class="k">Rows also in another split</div><div class="v">{% if shared is none %}<span class="meta">not checked</span>{% else %}{{ shared | intc }}{% endif %}</div></div>
+          {% else %}
+          <div class="fact"><div class="k">Duplicate rows</div><div class="v">{{ r.duplicate_rows_within_splits | intc }}</div></div>
+          {% endif %}
           <div class="fact"><div class="k">Memory</div><div class="v">{{ (r.splits | sum(attribute='memory_bytes')) | bytes }}</div></div>
         {% endif %}
         <div class="fact"><div class="k">Target</div><div class="v" style="font-size:15px">{{ r.target or '—' }}{% if r.target_inferred %} <span class="meta">(inferred)</span>{% endif %}</div></div>

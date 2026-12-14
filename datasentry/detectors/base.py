@@ -126,9 +126,14 @@ class Detector(ABC):
         affected_rows: int | None = None,
         affected_fraction: float | None = None,
         examples: list[Any] | None = None,
+        example_rows: Any = None,
         details: dict[str, Any] | None = None,
         split: str | None = None,
     ) -> Issue:
+        """Build an issue. Pass row labels (DataFrame index values) as ``example_rows``
+        so reports can also show where those rows are in the source file."""
+        if example_rows is not None:
+            examples = list(example_rows)
         return Issue(
             code=code,
             detector=self.name,
@@ -144,6 +149,7 @@ class Detector(ABC):
             affected_rows=affected_rows,
             affected_fraction=affected_fraction,
             examples=examples or [],
+            examples_are_rows=example_rows is not None,
             details=details or {},
             split=split,
         )

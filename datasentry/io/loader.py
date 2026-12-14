@@ -14,6 +14,7 @@ from typing import Any
 import pandas as pd
 
 from ..errors import DatasetLoadError, DatasetNotFoundError, UnsupportedFormatError
+from .positions import SourceFile
 
 TABULAR_EXTENSIONS = {
     ".csv": "csv",
@@ -58,6 +59,8 @@ class TabularDataset:
     is_split: bool = False
     notes: list[str] = field(default_factory=list)
     kind: str = "tabular"
+    # The file each split was read from, so findings can name a line or sheet row.
+    files: dict[str, SourceFile] = field(default_factory=dict)
 
     @property
     def rows(self) -> int:
@@ -110,7 +113,13 @@ def _sniff_delimiter(path: Path, default: str) -> str:
 
 def read_table(path: str | Path, sample_rows: int | None = None) -> pd.DataFrame:
     """Read one tabular file into a DataFrame."""
+    return read_table_source(path, sample_rows)[0]
+
+
+def read_table_source(path: str | Path, sample_rows: int | None = None) -> tuple[pd.DataFrame, SourceFile | None]:
+    """Read one tabular file, and describe how it was read when rows can be located in it."""
     path = Path(path)
+    sampled = sample_rows is not None
     fmt = TABULAR_EXTENSIONS.get(path.suffix.lower())
     if fmt is None:
         raise UnsupportedFormatError(
@@ -121,11 +130,14 @@ def read_table(path: str | Path, sample_rows: int | None = None) -> pd.DataFrame
         if fmt in ("csv", "tsv"):
             sep = _sniff_delimiter(path, "\t" if fmt == "tsv" else ",")
             try:
-                return pd.read_csv(path, sep=sep, nrows=sample_rows, low_memory=False)
+                df = pd.read_csv(path, sep=sep, nrows=sample_rows, low_memory=False)
+                encoding = "utf-8"
             except UnicodeDecodeError:
-                return pd.read_csv(
+                df = pd.read_csv(
                     path, sep=sep, nrows=sample_rows, low_memory=False, encoding="latin-1"
                 )
+                encoding = "latin-1"
+            return df, SourceFile(path, "csv", sep=sep, encoding=encoding, sampled=sampled)
         if fmt == "excel":
             df = pd.read_excel(path, sheet_name=0)
         elif fmt == "parquet":
@@ -150,7 +162,7 @@ def read_table(path: str | Path, sample_rows: int | None = None) -> pd.DataFrame
         raise DatasetLoadError(f"Could not parse {path.name}: {exc}") from exc
     if sample_rows is not None:
         df = df.head(sample_rows)
-    return df
+    return df, SourceFile(path, "excel", sampled=sampled) if fmt == "excel" else None
 
 
 def _excel_splits(path: Path) -> dict[str, pd.DataFrame] | None:
@@ -161,7 +173,7 @@ def _excel_splits(path: Path) -> dict[str, pd.DataFrame] | None:
         return None
     mapped = {s: canonical_split(s) for s in sheets}
     if len(sheets) > 1 and all(mapped.values()) and len(set(mapped.values())) == len(sheets):
-        return {mapped[s]: pd.read_excel(path, sheet_name=s) for s in sheets}  # type: ignore[misc]
+        return {mapped[s]: (pd.read_excel(path, sheet_name=s), s) for s in sheets}  # type: ignore[misc]
     return None
 
 
@@ -236,12 +248,16 @@ def _load_directory(path: Path, sample_rows: int | None) -> Dataset:
                 tabular.append(files[0])
     if tabular:
         splits: dict[str, pd.DataFrame] = {}
+        files: dict[str, SourceFile] = {}
         named = {p: canonical_split(p.stem) or canonical_split(p.parent.name) for p in tabular}
         is_split = all(named.values()) and len(set(named.values())) == len(tabular)
         notes = []
         for p in tabular:
             key = named[p] if is_split else p.stem
-            splits[key] = _clean_frame(read_table(p, sample_rows))  # type: ignore[index]
+            df, src = read_table_source(p, sample_rows)
+            splits[key] = _clean_frame(df)  # type: ignore[index]
+            if src is not None:
+                files[key] = src  # type: ignore[index]
         if len(tabular) > 1 and not is_split:
             notes.append(
                 f"Found {len(tabular)} files that are not named as train/validation/test splits; "
@@ -249,7 +265,7 @@ def _load_directory(path: Path, sample_rows: int | None) -> Dataset:
             )
         ordered = _order_splits(splits)
         return TabularDataset(
-            name=path.name, splits=ordered, source=str(path), is_split=is_split, notes=notes
+            name=path.name, splits=ordered, source=str(path), is_split=is_split, notes=notes, files=files,
         )
 
     has_images = any(
@@ -330,6 +346,8 @@ def _load_remote(source: str, *, name: str | None, sample_rows: int | None) -> D
                                              hint="Use a URL that ends in .csv, .parquet, .json, .xlsx ...")
             ds = load(target, name=name or target.stem, sample_rows=sample_rows)
             ds.source = source
+            if isinstance(ds, TabularDataset):
+                ds.files = {}  # the downloaded copy is deleted below, so there is no file to point at
             return ds
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -441,9 +459,13 @@ def load(source: Any, *, name: str | None = None, sample_rows: int | None = None
         if excel:
             return TabularDataset(
                 name=name or path.stem,
-                splits=_order_splits({k: _clean_frame(v) for k, v in excel.items()}),
+                splits=_order_splits({k: _clean_frame(v) for k, (v, _) in excel.items()}),
                 source=str(path),
                 is_split=True,
+                files={k: SourceFile(path, "excel", sheet=sheet) for k, (_, sheet) in excel.items()},
             )
-    df = _clean_frame(read_table(path, sample_rows))
-    return TabularDataset(name=name or path.stem, splits={"data": df}, source=str(path))
+    df, src = read_table_source(path, sample_rows)
+    return TabularDataset(
+        name=name or path.stem, splits={"data": _clean_frame(df)}, source=str(path),
+        files={"data": src} if src is not None else {},
+    )

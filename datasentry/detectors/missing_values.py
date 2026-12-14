@@ -195,6 +195,6 @@ class MissingValuesDetector(Detector):
             suggestion="Inspect these rows; drop them if they are broken records.",
             fix_code="df = df[df.isna().mean(axis=1) <= 0.5]",
             affected_rows=sparse, affected_fraction=sparse / n,
-            examples=[int(i) if isinstance(i, (int, np.integer)) else str(i)
-                      for i in row_missing[row_missing > 0.5].index[:5]],
+            example_rows=[int(i) if isinstance(i, (int, np.integer)) else str(i)
+                          for i in row_missing[row_missing > 0.5].index[:5]],
         )]

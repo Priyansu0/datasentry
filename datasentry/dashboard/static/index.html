@@ -130,6 +130,12 @@ iframe { width:100%; height:calc(100vh - 260px); border:1px solid var(--line); b
 <script>
 const state = { runs: [], active: null, field: null, parent: null, current: null };
 const $ = (id) => document.getElementById(id);
+// Row examples read "index 600 (line 602 of test.csv)" when the file position is known.
+const exampleLabels = (i) => i.examples.map((e, k) => {
+  if (!i.examples_are_rows) return String(e);
+  const where = (i.example_locations || [])[k];
+  return where ? `index ${e} (${where})` : `index ${e}`;
+});
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const scoreColor = (s) => s >= 80 ? '#0aac23' : s >= 60 ? '#c98a00' : '#dc3c3d';
 const scoreBg = (s) => s >= 80 ? '#e7f7ea' : s >= 60 ? '#fff6e0' : '#fdecec';
@@ -206,7 +212,7 @@ async function deleteRun(id) {
 function issueHtml(i) {
   const extra = (i.why_it_matters || i.suggestion) ? `<details><summary>Why it matters &amp; how to fix it</summary>
     <p><b>Why:</b> ${esc(i.why_it_matters)}</p><p><b>Fix:</b> ${esc(i.suggestion)}</p>${i.fix_code ? `<pre>${esc(i.fix_code)}</pre>` : ''}
-    ${i.examples && i.examples.length ? `<p><b>Examples:</b> ${i.examples.slice(0, 5).map(e => `<code>${esc(e)}</code>`).join(', ')}</p>` : ''}</details>` : '';
+    ${i.examples && i.examples.length ? `<p><b>Examples:</b> ${exampleLabels(i).slice(0, 5).map(e => `<code>${esc(e)}</code>`).join(', ')}</p>` : ''}</details>` : '';
   return `<div class="issue ${i.severity}" data-sev="${i.severity}"><div class="h">
     <span class="pill ${i.severity}">${i.severity}</span><b>${esc(i.title)}</b>
     <span class="tag ${i.confidence}">${i.confidence}</span><span class="tag">${i.category}</span>${i.split ? `<span class="tag">${esc(i.split)}</span>` : ''}</div>
