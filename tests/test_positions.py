@@ -14,9 +14,17 @@ import pandas as pd
 import pytest
 
 import datasentry
+from datasentry import demo
 from datasentry.io.positions import SourceFile, csv_record_lines, row_positions
 from datasentry.models import Report
 from datasentry.reports.text import report_text
+
+
+@pytest.fixture(scope="module")
+def samples(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The demo datasets, the same files `datasentry demo` writes."""
+    return demo.generate(tmp_path_factory.mktemp("samples") / "demo", quiet=True)
+
 
 CASES = {
     # name: (file content, expected start line of each data record)
@@ -144,15 +152,15 @@ def test_duplicate_examples_in_a_single_file(tmp_path: Path) -> None:
     assert dupes.example_labels() == ["index 20 (line 23 of data.csv)", "index 21 (line 24 of data.csv)"]
 
 
-def test_value_examples_are_not_labelled_as_rows(tmp_path: Path) -> None:
-    report = datasentry.inspect("examples/data/customers.csv")
+def test_value_examples_are_not_labelled_as_rows(samples: Path) -> None:
+    report = datasentry.inspect(samples / "customers.csv")
     for issue in report.issues:
         if not issue.examples_are_rows:
             assert issue.example_locations == []
             assert not any(label.startswith("index ") for label in issue.example_labels())
 
 
-def test_summary_separates_duplicates_from_leakage(tmp_path: Path) -> None:
+def test_summary_separates_duplicates_from_leakage(tmp_path: Path, samples: Path) -> None:
     _write_splits(tmp_path / "data")
     report = datasentry.inspect(tmp_path / "data")
     assert report.duplicate_rows_within_splits == 0
@@ -163,7 +171,7 @@ def test_summary_separates_duplicates_from_leakage(tmp_path: Path) -> None:
     assert "2 rows also in another split" in report_text(report)
     assert "2 rows also appear in another split" in report.to_markdown()
 
-    single = datasentry.inspect("examples/data/customers.csv")
+    single = datasentry.inspect(samples / "customers.csv")
     assert single.rows_shared_across_splits is None
     assert "Rows also in another split" not in single.to_html(offline=True)
 
@@ -180,8 +188,8 @@ def test_locations_survive_a_json_round_trip(tmp_path: Path) -> None:
     assert overlap.example_labels() == ["index 2 (line 8 of test.csv)", "index 4 (line 10 of test.csv)"]
 
 
-def test_loans_sample_matches_what_the_tester_saw() -> None:
-    report = datasentry.inspect("examples/data/loans")
+def test_loans_sample_matches_what_the_tester_saw(samples: Path) -> None:
+    report = datasentry.inspect(samples / "loans")
     overlap = next(i for i in report.issues if i.code == "leakage.split_overlap")
     assert overlap.affected_rows == 87
     assert overlap.example_labels()[0] == "index 600 (line 602 of test.csv)"
