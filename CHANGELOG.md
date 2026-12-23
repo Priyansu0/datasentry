@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-24
+
 ### Added
 - **Credential detection** (`secrets.credentials`): AWS, GitHub, Slack, Stripe and Google keys, JSON web tokens and private keys are confirmed findings; `password=...` style assignments are suspected. Text marked as confidential is reported as `secrets.confidential_text`. Both use the new `security` category and are always masked in reports.
 - **The web app is now a full workspace**: overview, files (multi-file drag and drop with validation, progress, cancel and retry), scan history kept on the device with a retention setting, a findings list with filters, bulk triage (open, accepted risk, resolved) and CSV export, finding detail with masked evidence and remediation, a risk assessment, report exports (HTML, JSON, CSV), and settings for theme, retention, file size and deleting all data.
@@ -14,7 +16,11 @@ All notable changes to this project are documented here. The format follows
 - Examples that point at rows now say where the row is in the file: `index 600 (line 602 of test.csv)` for CSV, `row 14 of sheet 'train'` for Excel. The line is read from the file itself, so blank lines, the header and values that span several lines are counted correctly; when it cannot be determined for certain, only the index is shown. New `Issue` fields `examples_are_rows` and `example_locations`, the `example_labels()` method, and an `example_rows=` argument for detector authors.
 - The documentation is now published as a website at <https://priyansu0.github.io/datasentry/>, built and deployed by the `Website` workflow on every push to `main`.
 
+### Changed
+- GitHub Actions used by the workflows and by the DataSentry action updated to their current major versions (checkout v7, setup-python v7, upload-artifact v7, download-artifact v8, cache v6, Pages actions v5).
+
 ### Fixed
+- The browser app keeps the name of an uploaded file, including spaces and accented letters, so findings name the file you added (`line 602 of my data.csv`) and downloads keep their names. Only characters that could leave the file's own folder are replaced.
 - Reports with several splits no longer show a single "Duplicate rows 0" next to a train/test leak. The HTML report shows "Duplicates within splits" and "Rows also in another split" side by side (highlighted when above zero, "not checked" when that check did not run), and the terminal, text and Markdown summaries say the same. New `Report.duplicate_rows_within_splits` and `Report.rows_shared_across_splits`. Thanks to an early tester for both reports.
 
 ## [1.1.0] — 2026-12-11

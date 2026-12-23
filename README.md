@@ -304,7 +304,7 @@ Expensive checks (label errors, privacy) work on samples, so they stay fast on l
 
 - [x] Tabular, image and PyTorch inspection, comparison, quality gates, dashboard (1.0)
 - [x] Automatic fixes, privacy scan, label errors, text and LLM checks, data contracts, databases, URLs and Hugging Face (1.1)
-- [x] In-browser app, documentation website and credential detection (next release; already live on the website)
+- [x] In-browser app, documentation website and credential detection (1.2)
 - [ ] Publish to PyPI under a free name
 - [ ] Audio and time-series datasets
 - [ ] Polars-native engine for out-of-core data

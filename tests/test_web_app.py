@@ -75,3 +75,15 @@ def test_remove_only_touches_app_files(engine, tmp_path):
     outside.write_text("a\n1\n")
     engine.remove(str(outside))
     assert outside.exists()
+
+
+def test_findings_name_the_visitors_own_file(engine, tmp_path):
+    # The app keeps the uploaded file name (spaces and accents included) in its own folder.
+    train, test = engine.make_sample("loans")
+    folder = tmp_path / "data" / "f1"
+    folder.mkdir(parents=True)
+    renamed = folder / "préstamos test 2026.csv"
+    renamed.write_bytes(Path(test).read_bytes())
+    summary = json.loads(engine.inspect(train, str(renamed), "defaulted"))["summary"]
+    overlap = next(i for i in summary["issues"] if i["code"] == "leakage.split_overlap")
+    assert overlap["examples"][0] == "index 600 (line 602 of préstamos test 2026.csv)"

@@ -127,7 +127,9 @@ function listFiles(dir) {
 
 let counter = 0;
 function writeFile(file) {
-  const safe = file.name.replace(/[^\w.\-]+/g, "_").replace(/^\.+/, "").slice(-100) || "data.csv";
+  // Each file gets its own folder, so keep the visitor's name (findings quote it, e.g.
+  // "line 602 of my data.csv") and only remove what could leave that folder.
+  const safe = file.name.replace(/[\/\\\u0000-\u001f\u007f]+/g, "_").replace(/^\./, "_").slice(-100) || "data.csv";
   const dir = `/data/f${++counter}`;
   py.FS.mkdirTree(dir);
   const path = `${dir}/${safe}`;
