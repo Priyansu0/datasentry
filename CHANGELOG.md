@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Settings read from file names**: names such as `F59.5 2Tx (3).bin` are read as settings and repeat numbers. New findings: settings combinations with no files (`files.missing_combinations`), settings with fewer or more repeat recordings than the rest (`files.uneven_repeats`) and name parts spelled differently, such as `1tx` among `1Tx` (`files.inconsistent_spelling`).
+- **Content checks for any binary file**, including raw captures without a header: byte-identical files (`files.duplicate_content`, critical when the names say different settings), files of one repeated byte (`files.blank_content`), files ending in zero padding (`files.zero_padded`), files that differ sharply from their own repeats or their folder, such as a saturated receiver (`files.content_outliers`), and settings whose recordings all differ in the same way (`files.distinct_settings`, information).
+- Names that differ only in capital letters (`files.case_clash`) and names with commas, semicolons or quotes (`files.awkward_names`).
+
+### Changed
+- Zips without tables or images are read in place instead of being unpacked: a 905 MB archive of captures is checked in about 3 seconds with under 100 MB of memory.
+- The web app accepts files up to 1 GB (was 100 MB by default) and reads them from disk as needed instead of copying them into memory.
+- Planned repeat recordings (`x`, `x (2)`, `x (3)` across most settings) are no longer reported as leftover copies.
+- Figures and summaries in `results/`, `figures/`, `plots/` and similar folders are left out when the folder also holds other data, so a folder of captures with a plots folder is checked as captures, not as an image dataset.
+- An HTML page saved under any data extension (`.bin`, `.dat`, no extension) is reported as a failed download.
+
 ## [1.3.0] — 2026-12-26
 
 ### Added

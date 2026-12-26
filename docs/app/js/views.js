@@ -14,6 +14,8 @@ import {
 
 // ---- Shared pieces ------------------------------------------------------------------
 
+const sizeLimit = (mb) => (mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`);
+
 // Live download counter inside the start-up notice (updated in place by app.js).
 function progressNote() {
   const text = downloadText();
@@ -230,7 +232,7 @@ function files() {
         <input type="file" id="file-input" multiple accept="${ACCEPTED.join(",")}" hidden>
         ${icon("upload", 20)}
         <span><b>Drag and drop files here</b> or <span class="link">browse</span></span>
-        <span class="muted small" id="drop-help">${ACCEPTED.map((e) => e.slice(1).toUpperCase()).join(", ")} · up to ${max} MB per file · multiple files allowed</span>
+        <span class="muted small" id="drop-help">${ACCEPTED.map((e) => e.slice(1).toUpperCase()).join(", ")} · up to ${sizeLimit(max)} per file · multiple files allowed</span>
       </label>
       <div class="row-between">
         <label class="checkbox"><input type="checkbox" data-setting="autoScan" ${state.settings.autoScan ? "checked" : ""}> Scan files automatically after adding</label>
@@ -695,7 +697,7 @@ function settings() {
       </div>
       <p class="hint">${icon("database", 14)} ${stored} scan${stored === 1 ? "" : "s"} stored on this device, about ${bytes(storageSize(state.scans))}.</p>`)}
     ${card("Scanning", `
-      <div class="field"><label for="max-size">Maximum file size</label><select id="max-size">${[25, 100, 250, 500].map((n) => `<option value="${n}" ${st.maxFileMB === n ? "selected" : ""}>${n} MB</option>`).join("")}</select>
+      <div class="field"><label for="max-size">Maximum file size</label><select id="max-size">${[25, 100, 250, 500, 1024].map((n) => `<option value="${n}" ${st.maxFileMB === n ? "selected" : ""}>${sizeLimit(n)}</option>`).join("")}</select>
       <p class="hint">Files are processed in browser memory. For larger files, use the <a href="../cli/" target="_blank" rel="noopener">command-line tool</a>.</p></div>
       ${toggle("autoScan", "Scan files automatically", "Start a scan as soon as a file has been read.")}
       ${toggle("fixSuspected", "Include suspected issues in safe fixes", "Off by default: only confirmed problems are changed automatically.")}

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gc
+import random
 import shutil
 import zipfile
 from pathlib import Path
@@ -273,14 +274,19 @@ def write(root: Path, files: dict[str, bytes | str]) -> Path:
     return root
 
 
+def noise(size: int, seed: int) -> bytes:
+    """Random bytes, like a real recording: no two files are equal and none is blank."""
+    return random.Random(seed).randbytes(size)
+
+
 def captures(n: int = 12, size: int = 2048, **changes: bytes) -> dict[str, bytes]:
-    files = {f"cap_{i:03d}.bin": b"\x07" * size for i in range(1, n + 1)}
+    files = {f"cap_{i:03d}.bin": noise(size, i) for i in range(1, n + 1)}
     files.update(changes)
     return files
 
 
 def test_folder_of_captures_is_a_files_report(tmp_path: Path) -> None:
-    files = captures(**{"cap_005.bin": b"\x07" * 900})
+    files = captures(**{"cap_005.bin": noise(900, 5)})
     del files["cap_008.bin"]
     report = datasentry.inspect(write(tmp_path / "radar", files))
     assert report.kind == "files" and report.rows == 11 and report.files_profile.types[".bin"].files == 11
@@ -352,7 +358,7 @@ def test_missing_partner_files_and_shared_gaps(tmp_path: Path) -> None:
     for i in range(1, 11):
         if i == 6:
             continue  # missing from both: a gap
-        files[f"cap_{i:02d}.bin"] = b"\x01" * 512
+        files[f"cap_{i:02d}.bin"] = noise(512, i)
         if i != 3:
             files[f"cap_{i:02d}.json"] = '{"chirps": 128}'  # cap_03 lacks its settings
     report = datasentry.inspect(write(tmp_path / "run", files))
@@ -370,7 +376,7 @@ def test_images_with_labels_in_parallel_folders(tmp_path: Path) -> None:
 
 
 def test_table_datasets_check_their_other_files(tmp_path: Path) -> None:
-    files: dict[str, bytes | str] = captures(10, **{"cap_004.bin": b"\x07" * 10})
+    files: dict[str, bytes | str] = captures(10, **{"cap_004.bin": noise(10, 4)})
     files["labels.csv"] = "file,label\n" + "".join(f"cap_{i:03d}.bin,{i % 2}\n" for i in range(1, 11))
     report = datasentry.inspect(write(tmp_path / "labelled", files))
     assert report.kind == "tabular" and report.files_profile.types[".bin"].files == 10
@@ -379,7 +385,7 @@ def test_table_datasets_check_their_other_files(tmp_path: Path) -> None:
 
 
 def test_files_dataset_from_zip_and_python_api(tmp_path: Path) -> None:
-    folder = write(tmp_path / "audio", {f"clip_{i}.wav": b"RIFF\x00\x00\x00\x00WAVE" + b"\x00" * 100
+    folder = write(tmp_path / "audio", {f"clip_{i}.wav": b"RIFF\x00\x00\x00\x00WAVE" + noise(100, i)
                                         for i in range(1, 7)})
     ds = load(zip_dir(folder, tmp_path / "audio.zip", prefix="audio/"))
     assert ds.kind == "files" and ds.name == "audio" and len(ds.data_files) == 6

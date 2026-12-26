@@ -17,10 +17,12 @@ from typing import Any
 
 import pandas as pd
 
+from .._utils import plural
 from ..errors import DatasetLoadError, DatasetNotFoundError, UnsupportedFormatError
-from .archive import content_root, extract_zip
+from .archive import content_root, extract_zip, list_zip
 from .filenames import natural_key, pair_group
 from .positions import SourceFile
+from .store import FileStore
 
 TABULAR_EXTENSIONS = {
     ".csv": "csv",
@@ -161,14 +163,22 @@ class FileDataset:
     """A folder or zip of files that are neither tables nor images: recordings, arrays, raw captures."""
 
     name: str
-    root: Path
+    #: The folder the files are in; None when they are read straight from a zip (see ``store``).
+    root: Path | None
     source: str
     data_files: list[FileEntry]
     notes: list[str] = field(default_factory=list)
     kind: str = "files"
+    store: FileStore | None = None
+    #: Folders around everything in a zip ('my-data'), which the relative paths leave out.
+    wrapper: str = ""
+
+    def __post_init__(self) -> None:
+        if self.store is None and self.root is not None:
+            self.store = FileStore(self.root)
 
     @property
-    def files_root(self) -> Path:
+    def files_root(self) -> Path | None:
         return self.root
 
     @property
@@ -313,7 +323,45 @@ def _scan_images(root: Path) -> ImageDataset:
 
 
 # ---------------------------------------------------------------------------- folders
+# Folders of analysis output (figures, summaries) that sit next to recordings but are not training data.
+OUTPUT_FOLDERS = {"results", "result", "figures", "figure", "figs", "fig", "plots", "plot", "outputs", "output",
+                  "reports", "report", "analysis", "screenshots", "visualizations", "visualisations", "viz", "docs"}
+
+
+def _in_output_folder(f: FileEntry) -> bool:
+    return any(part.casefold() in OUTPUT_FOLDERS for part in f.folder.split("/") if part)
+
+
+def _plain_files(entries: list[FileEntry]) -> tuple[list[FileEntry], list[str]] | None:
+    """The files to check and the notes, when ``entries`` hold no images or data tables (else None).
+
+    Figures and summaries in results/, figures/ ... are left out when there are other files,
+    so a folder of recordings with a plots/ folder is still checked as recordings.
+    """
+    kept = [f for f in entries if not _in_output_folder(f)]
+    if not kept:
+        kept = entries
+    if any(f.extension in IMAGE_EXTENSIONS for f in kept):
+        return None
+    tables = [f.path for f in kept if f.is_table]
+    if tables and not _tables_describe_other_files(tables, kept):
+        return None
+    notes = [_SIDECAR_NOTE if tables else _FILES_NOTE]
+    keep = set(kept)
+    left_out = sorted({f.folder for f in entries if f not in keep})
+    if left_out:
+        notes.insert(0, f"Left out {plural(len(entries) - len(kept), 'file')} in "
+                        f"{', '.join(d + '/' for d in left_out[:3])}{' …' if len(left_out) > 3 else ''}, "
+                        "which look like analysis output rather than data.")
+    return kept, notes
+
+
 def _load_directory(path: Path, sample_rows: int | None) -> Dataset:
+    everything = list_files(path)
+    if any(_in_output_folder(f) for f in everything):
+        plain = _plain_files(everything)
+        if plain is not None:
+            return FileDataset(name=path.name, root=path, source=str(path), data_files=plain[0], notes=plain[1])
     tabular = sorted(
         p for p in path.iterdir()
         if p.is_file() and p.suffix.lower() in TABULAR_EXTENSIONS and not p.name.startswith(".")
@@ -329,13 +377,10 @@ def _load_directory(path: Path, sample_rows: int | None) -> Dataset:
     has_images = not tabular and any(
         p.suffix.lower() in IMAGE_EXTENSIONS for p in path.rglob("*") if p.is_file()
     )
-    everything = list_files(path)
     if not tabular and not has_images:  # tables in ordinary sub-folders
         tabular = [path / f.path for f in everything if f.is_table]
-    if tabular and _tables_describe_other_files(path, tabular, everything):
-        return FileDataset(name=path.name, root=path, source=str(path), data_files=everything, notes=[
-            "The tables here describe other files (capture_1.json next to capture_1.bin), so the files "
-            "themselves were checked: sizes, names, types and missing partners."])
+    if tabular and _tables_describe_other_files([p.relative_to(path).as_posix() for p in tabular], everything):
+        return FileDataset(name=path.name, root=path, source=str(path), data_files=everything, notes=[_SIDECAR_NOTE])
     if tabular:
         splits: dict[str, pd.DataFrame] = {}
         files: dict[str, SourceFile] = {}
@@ -380,23 +425,19 @@ def _load_directory(path: Path, sample_rows: int | None) -> Dataset:
         images.data_files = [f for f in everything if f.is_data]
         return images
     if everything:  # audio, arrays, radar captures ...: only the file checks apply
-        return FileDataset(name=path.name, root=path, source=str(path), data_files=everything, notes=[
-            "No tables or images were found, so only file sizes, names and types were checked."])
+        return FileDataset(name=path.name, root=path, source=str(path), data_files=everything, notes=[_FILES_NOTE])
     raise UnsupportedFormatError(
         f"{path} contains no files.",
         hint="DataSentry reads CSV, TSV, Excel, Parquet, JSON/JSONL files, image folders and folders of other files.",
     )
 
 
-def _tables_describe_other_files(root: Path, tables: list[Path], files: list[FileEntry]) -> bool:
-    """True when most tables are settings or labels for other files with the same name."""
+def _tables_describe_other_files(tables: list[str], files: list[FileEntry]) -> bool:
+    """True when most tables (relative paths) are settings or labels for other files with the same name."""
     others = {(pair_group(f.folder), f.stem) for f in files if not f.is_data}
     if not others:
         return False
-    partners = 0
-    for t in tables:
-        rel = t.relative_to(root)
-        partners += (pair_group(rel.parent.as_posix() if rel.parent != Path(".") else ""), t.stem) in others
+    partners = sum((pair_group(t.folder), t.stem) in others for t in (FileEntry(rel, 0) for rel in tables))
     return partners * 2 >= len(tables)
 
 
@@ -420,7 +461,30 @@ def _combine_parts(
     return out, {k: v for k, v in files.items() if k in out and out[k] is splits.get(k)}, combined
 
 
+_FILES_NOTE = "No tables or images were found, so only file sizes, names, types and contents were checked."
+_SIDECAR_NOTE = ("The tables here describe other files (capture_1.json next to capture_1.bin), so the files "
+                 "themselves were checked: sizes, names, types, contents and missing partners.")
+
+
+def _zip_of_files(path: Path, name: str | None) -> FileDataset | None:
+    """A zip without images or data tables, read in place: nothing is extracted."""
+    listing = list_zip(path, IGNORED_FILES)
+    entries = sorted((FileEntry(rel, size) for rel, (_, size) in listing.files.items()),
+                     key=lambda f: natural_key(f.path))
+    plain = _plain_files(entries)
+    if plain is None:
+        return None
+    store = FileStore(archive=path, members={rel: member for rel, (member, _) in listing.files.items()})
+    return FileDataset(
+        name=name or path.stem, root=None, source=str(path), data_files=plain[0], store=store,
+        wrapper=listing.wrapper, notes=listing.notes + plain[1],
+    )
+
+
 def _load_zip(path: Path, *, name: str | None, sample_rows: int | None) -> Dataset:
+    files = _zip_of_files(path, name)
+    if files is not None:
+        return files
     root, notes = extract_zip(path)
     try:
         ds = _load_directory(content_root(root, IMAGE_EXTENSIONS), sample_rows)

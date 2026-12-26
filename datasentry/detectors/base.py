@@ -22,6 +22,7 @@ from ..models import Category, Confidence, Issue, Severity
 if TYPE_CHECKING:
     from ..config import Config
     from ..io.loader import FileDataset, FileEntry, ImageDataset, TabularDataset
+    from ..io.store import FileStore
     from ..models import ColumnProfile, SplitProfile
 
 
@@ -102,8 +103,17 @@ class FilesContext:
     dataset: TabularDataset | ImageDataset | FileDataset
     files: list[FileEntry]
     config: Config
-    #: The folder the relative paths in ``files`` start from; None when the files cannot be opened.
+    #: The folder the relative paths in ``files`` start from; None for a zip read in place or files that
+    #: cannot be opened.
     root: Path | None = None
+    #: Opens files by relative path (from ``root`` or straight from a zip); None when they cannot be opened.
+    store: FileStore | None = None
+
+    def __post_init__(self) -> None:
+        if self.store is None and self.root is not None:
+            from ..io.store import FileStore
+
+            self.store = FileStore(self.root)
 
 
 class Detector(ABC):

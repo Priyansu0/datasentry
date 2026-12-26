@@ -50,7 +50,7 @@ Each of these gives you a model that looks good in evaluation and fails in produ
 
 ## Use it in your browser
 
-**[Open the app](https://priyansu0.github.io/datasentry/app/)**: no installation and no account. Drop in a CSV, TSV, Excel (.xlsx), JSON, JSON Lines or Parquet file, or a zip of files (up to 100 MB each) and you get the same checks as the command line:
+**[Open the app](https://priyansu0.github.io/datasentry/app/)**: no installation and no account. Drop in a CSV, TSV, Excel (.xlsx), JSON, JSON Lines or Parquet file, or a zip of files (up to 1 GB each) and you get the same checks as the command line:
 
 - **Overview and risk**: a quality score and a risk level for every scan, with the reason for it.
 - **Findings**: every issue with its explanation, masked evidence and a suggested fix. Filter them, mark each one open, accepted risk or resolved, and export the list as CSV.
@@ -114,18 +114,22 @@ Script:       customers.clean.py  (review it, commit it, re-run it on new data)
 ### Check and rename large sets of files
 
 ```bash
-datasentry inspect captures.zip          # sizes, numbering, file types and missing partner files
+datasentry inspect captures.zip          # sizes, names, contents, missing settings and repeats
 datasentry rename photos.zip --dry-run   # preview consistent names
 datasentry rename photos.zip             # write a renamed copy; the original is not changed
 ```
 
 ```
-✖  1 file not the size of the others    capture_012.bin: 200,000 bytes (others: 524,288 bytes, 38.1% of that)
-✖  1 file whose content does not match  calib.npy contains an HTML page
-▲  1 number missing from numbered files capture_#.bin/.json: 7 (numbers run from 1 to 21)
+✖  2 files identical to another file            F50 2Tx (3).bin = F80 2Tx.bin
+✖  1 file with no data in it                    F100 1Tx (2).bin: every byte is 0x00
+✖  2 files not the size of the others           N62 1Tx.bin: 1,500,000 bytes (others: 2,097,152 bytes, 71.5% of that)
+▲  1 combination of name parts without files    F64.45 2Tx: no files (the others have 3 recordings each)
+▲  1 setting with a different number of recordings  N64 2Tx: 2 of 3 recordings (no 'N64 2Tx (2)')
+▲  6 files with a name part spelled differently '1tx' in 3 files, e.g. F10 1tx.bin (written '1Tx' in 42 other names)
+▲  1 file whose content differs from the rest   N69.5 1Tx (3).bin: … 36.9% of values at the 16-bit limit, which suggests saturation
 ```
 
-**Why it matters:** a cut-off recording, a missing frame, an error page saved as data or `img_10` sorting before `img_2` causes no error until training fails or quietly learns from the wrong data. Works for any file type: radar or sensor captures, arrays, audio, images and tables. See [File checks](https://priyansu0.github.io/datasentry/file-names-and-sizes/).
+**Why it matters:** a cut-off recording, a recording saved under the wrong setting, a setting that was never recorded or an error page saved as data causes no error until training fails or quietly learns from the wrong data. DataSentry reads how your file names are built (settings × repeats) and compares each file with its own repeats and the rest of the folder, so it needs no training and no knowledge of your format. Works for any file type: radar or sensor captures, arrays, audio, images and tables. Zips are read in place, so a 1 GB archive is checked in seconds without being unpacked. See [File checks](https://priyansu0.github.io/datasentry/file-names-and-sizes/).
 
 ### 3. Protect personal data and secrets
 
@@ -215,14 +219,14 @@ check_before_training(train_dataset, min_score=80)
 
 ## Everything it checks
 
-111 distinct issue types in these areas:
+121 distinct issue types in these areas:
 
 | Area | Examples |
 |---|---|
-| **Completeness** | missing values, empty columns, unlabelled rows, placeholders like `"N/A"` or `-999`, near-empty texts, empty files, missing numbers in file sequences, recordings without their settings file |
-| **Uniqueness** | duplicate rows, rows duplicated apart from an ID, copied columns, duplicate and near-duplicate texts, images and conversations |
-| **Validity** | mixed types, numbers or dates stored as text, constant columns, extreme values, `inf`, corrupt or tiny images, HTML and broken encoding in text, **mislabelled rows**, malformed chat conversations, files cut short, files whose content does not match the extension |
-| **Consistency** | `"Paris"` vs `"paris "`, conflicting labels, schema differences between splits, unseen categories, **contract violations and drift against a baseline** |
+| **Completeness** | missing values, empty columns, unlabelled rows, placeholders like `"N/A"` or `-999`, near-empty texts, empty or blank files, missing numbers in file sequences, recordings without their settings file, settings never recorded, missing repeat recordings |
+| **Uniqueness** | duplicate rows, rows duplicated apart from an ID, copied columns, duplicate and near-duplicate texts, images and conversations, byte-identical files |
+| **Validity** | mixed types, numbers or dates stored as text, constant columns, extreme values, `inf`, corrupt or tiny images, HTML and broken encoding in text, **mislabelled rows**, malformed chat conversations, files cut short or padded with zeros, files whose content does not match the extension or differs from their repeats |
+| **Consistency** | `"Paris"` vs `"paris "`, conflicting labels, `1tx` vs `1Tx` in file names, schema differences between splits, unseen categories, **contract violations and drift against a baseline** |
 | **Balance** | class imbalance, rare classes, label shift, classes missing from a split |
 | **Leakage** | train/test overlap (exact, perceptual for images, normalised for text), shared customers or patients across splits, features that predict the target, data sorted by label, overlapping time periods |
 | **Privacy** | emails, card numbers, IBANs, SSNs, phone numbers, IP addresses, personal data in free text, sensitive column names |

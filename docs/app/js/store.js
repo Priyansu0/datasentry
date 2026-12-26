@@ -8,15 +8,22 @@ const SETTINGS_KEY = "datasentry.settings";
 export const DEFAULT_SETTINGS = {
   theme: "system",          // system | light | dark
   retentionDays: 30,        // 0 = keep until deleted, -1 = this session only
-  maxFileMB: 100,
+  maxFileMB: 1024,
   autoScan: true,
   fixSuspected: false,
   showSamples: true,
+  limitV2: true,
 };
 
 export function loadSettings() {
   try {
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") };
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+    // The limit was 100 MB by default before files were read in place; move that default up to 1 GB.
+    if (!saved.limitV2) {
+      if (saved.maxFileMB === 100) saved.maxFileMB = 1024;
+      saved.limitV2 = true;
+    }
+    return { ...DEFAULT_SETTINGS, ...saved };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

@@ -18,6 +18,7 @@ from ..io.filenames import (
     ranges,
 )
 from ..io.loader import IMAGE_EXTENSIONS, FileEntry, canonical_split
+from ..io.naming import repeats_are_intended, split_repeat
 from ..models import Category, Confidence, Issue, Severity
 from .base import Detector, FilesContext, register
 
@@ -35,6 +36,14 @@ def _split_count(small: int, large: int, prefix: str = "") -> str:
     parts = [f"{small:,} {prefix}{'small' if prefix else 'smaller'}" if small else "",
              f"{large:,} {prefix}{'large' if prefix else 'larger'}" if large else ""]
     return ", ".join(p for p in parts if p)
+
+
+def _share(size: int, usual: int) -> str:
+    """'71.5% of that', 'under 0.1% of that', '2.3× that'."""
+    ratio = size / usual
+    if ratio >= 1:
+        return f"{ratio:.2f}× that"
+    return "under 0.1% of that" if ratio < 0.001 else f"{ratio:.1%} of that"
 
 
 def _by_folder(files: list[FileEntry]) -> dict[tuple[str, str], list[FileEntry]]:
@@ -137,8 +146,8 @@ class FileSizeDetector(Detector):
             suggestion="Record, copy or download these files again, or check whether they were made with "
             "different settings and belong in a separate dataset.",
             affected_fraction=len(wrong) / n,
-            examples=[f"{f.path}: {f.bytes:,} bytes (others: {usual:,} bytes, "
-                      f"{f.bytes / usual:.1%} of that)" for f, usual in wrong[:10]],
+            examples=[f"{f.path}: {f.bytes:,} bytes (others: {usual:,} bytes, {_share(f.bytes, usual)})"
+                      for f, usual in wrong[:10]],
             details={"files": [f.path for f, _ in wrong[:500]],
                      "expected_bytes": {f.path: usual for f, usual in wrong[:500]}},
         )
@@ -186,10 +195,15 @@ class FileNamesDetector(Detector):
         n = len(ctx.files)
         issues: list[Issue] = []
         stems = {(f.folder, f.extension, f.stem) for f in ctx.files}
+        # 'F65 1Tx (2)', 'F65 1Tx (3)' next to 'F65 1Tx' in every setting are planned repeat recordings.
+        by_folder: dict[str, list[str]] = defaultdict(list)
+        for f in ctx.files:
+            by_folder[f.folder].append(f.stem)
+        planned = {folder for folder, names in by_folder.items() if repeats_are_intended(names)}
         copies, files = [], []
         for f in ctx.files:
             original = copy_of(f.stem)
-            is_copy = original is not None and (f.folder, f.extension, original) in stems
+            is_copy = original is not None and f.folder not in planned and (f.folder, f.extension, original) in stems
             (copies if is_copy else files).append(f)
         if copies:
             issues.append(self.issue(
@@ -206,6 +220,8 @@ class FileNamesDetector(Detector):
         sequences: dict[tuple[str, str, str], dict[str, list[tuple[NumberedName, FileEntry]]]] = (
             defaultdict(lambda: defaultdict(list)))
         for f in files:
+            if f.folder in planned and split_repeat(f.stem)[1] > 1:
+                continue  # repeat recordings are counted by the uneven-repeats check
             parsed = parse_numbered(f.stem)
             if parsed:
                 sequences[(f.extension, parsed.prefix, parsed.suffix)][f.folder].append((parsed, f))
@@ -337,10 +353,10 @@ class FileTypeDetector(Detector):
     description = "Empty files, content that does not match the extension, stray file types, missing partner files."
 
     def skip_reason(self, ctx: FilesContext) -> str | None:
-        return None if ctx.root is not None else "the files are not available to open"
+        return None if ctx.store is not None else "the files are not available to open"
 
     def run(self, ctx: FilesContext) -> list[Issue]:
-        assert ctx.root is not None
+        assert ctx.store is not None
         n = len(ctx.files)
         issues: list[Issue] = []
         bad_tables = {u.split(": ", 1)[0] for u in getattr(ctx.dataset, "unreadable", [])}
@@ -364,7 +380,7 @@ class FileTypeDetector(Detector):
             if f.bytes == 0 or f.path in bad_tables:
                 continue
             try:
-                head = signatures.read_head(ctx.root / f.path)
+                head = ctx.store.read_head(f.path, signatures.HEAD_BYTES)
             except OSError:
                 continue
             found = signatures.problem(f.extension, head)

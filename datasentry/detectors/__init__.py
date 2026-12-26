@@ -2,6 +2,8 @@
 
 from . import (  # noqa: F401
     duplicates,
+    file_content,
+    file_patterns,
     files,
     images,
     imbalance,

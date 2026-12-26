@@ -90,6 +90,7 @@ def test_findings_name_the_visitors_own_file(engine, tmp_path):
 
 
 def test_zip_of_captures(engine, tmp_path):
+    import random
     import zipfile
 
     data = tmp_path / "data"
@@ -98,7 +99,7 @@ def test_zip_of_captures(engine, tmp_path):
     with zipfile.ZipFile(archive, "w") as z:
         for i in range(1, 11):
             if i != 4:
-                z.writestr(f"run/capture_{i:02d}.bin", b"\x01" * (4096 if i != 9 else 1000))
+                z.writestr(f"run/capture_{i:02d}.bin", random.Random(i).randbytes(4096 if i != 9 else 1000))
     out = json.loads(engine.inspect(str(archive)))
     summary = out["summary"]
     assert summary["kind"] == "files" and summary["files"]["count"] == 9

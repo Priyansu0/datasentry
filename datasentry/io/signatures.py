@@ -105,6 +105,10 @@ def is_text(head: bytes) -> bool:
     return control <= len(head) * 0.01
 
 
+WEB_EXTENSIONS = {".html", ".htm", ".xhtml", ".shtml", ".svg", ".php", ".asp", ".aspx", ".jsp", ".md", ".rst",
+                  ".eml", ".mhtml", ".vue", ".hbs", ".j2", ".jinja", ".tmpl", ".template"}
+
+
 def problem(extension: str, head: bytes) -> tuple[str, str] | None:
     """(what is wrong, what the file holds) when the content does not fit the extension."""
     if not head:
@@ -129,6 +133,10 @@ def problem(extension: str, head: bytes) -> tuple[str, str] | None:
             return (f"contains {_article(found)}", found)
         if found is None:
             return ("contains binary data, not text", "binary data")
+        return None
+    # Any other data file holding a web page is almost always a failed download (an error or login page).
+    if found == "HTML page" and extension not in WEB_EXTENSIONS:
+        return ("contains an HTML page", found)
     return None
 
 

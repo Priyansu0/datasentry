@@ -1,6 +1,6 @@
 // Runs DataSentry inside Pyodide (Python compiled to WebAssembly) in a background
-// thread so the interface stays responsive. Files are written to Pyodide's
-// in-memory file system for this session only; nothing is uploaded anywhere.
+// thread so the interface stays responsive. The visitor's files are shown to Python
+// in place for this session only (read from disk as needed); nothing is uploaded.
 //
 // The runtime is served from this site (pyodide/), not a third-party CDN, so
 // the app works on any network that can reach the site. Large packages that only
@@ -130,15 +130,44 @@ function listFiles(dir) {
 }
 
 let counter = 0;
-function writeFile(file) {
-  // Each file gets its own folder, so keep the visitor's name (findings quote it, e.g.
-  // "line 602 of my data.csv") and only remove what could leave that folder.
-  const safe = file.name.replace(/[\/\\\u0000-\u001f\u007f]+/g, "_").replace(/^\./, "_").slice(-100) || "data.csv";
-  const dir = `/data/f${++counter}`;
+// Folders that show a visitor's file in place (WORKERFS): folder -> { name, file }.
+const mounted = new Map();
+const safeName = (name) => name.replace(/[\/\\\u0000-\u001f\u007f]+/g, "_").replace(/^\./, "_").slice(-100) || "data.csv";
+
+function mountFile(dir, name, file) {
   py.FS.mkdirTree(dir);
-  const path = `${dir}/${safe}`;
-  py.FS.writeFile(path, new Uint8Array(file.buffer));
-  return path;
+  py.FS.mount(py.FS.filesystems.WORKERFS, { blobs: [{ name, data: file }] }, dir);
+  mounted.set(dir, { name, file });
+}
+
+// Each file gets its own folder, so keep the visitor's name (findings quote it, e.g.
+// "line 602 of my data.csv") and only remove what could leave that folder. A File is
+// shown to Python in place: its bytes are read from disk only when a check needs
+// them, so a 1 GB zip never has to fit in memory. Older callers send the bytes.
+function writeFile({ name, file, buffer }) {
+  const safe = safeName(name || file?.name || "");
+  const dir = `/data/f${++counter}`;
+  if (file) {
+    try {
+      mountFile(dir, safe, file);
+      return `${dir}/${safe}`;
+    } catch {
+      // fall back to a copy in memory below
+    }
+    buffer = new FileReaderSync().readAsArrayBuffer(file);
+  }
+  py.FS.mkdirTree(dir);
+  py.FS.writeFile(`${dir}/${safe}`, new Uint8Array(buffer));
+  return `${dir}/${safe}`;
+}
+
+function removeFile(path) {
+  const dir = path.slice(0, path.lastIndexOf("/"));
+  if (!mounted.has(dir)) return false;
+  py.FS.unmount(dir);
+  py.FS.rmdir(dir);
+  mounted.delete(dir);
+  return true;
 }
 
 function cleanError(err) {
@@ -165,17 +194,21 @@ const handlers = {
     const bytes = py.FS.readFile(result.file);
     return { result, bytes, transfer: [bytes.buffer] };
   },
-  remove: ({ path }) => { engine().remove(path); return {}; },
-  // Hand the session's files to a replacement worker (see WITH_ARROW above).
+  remove: ({ path }) => { if (!removeFile(path)) engine().remove(path); return {}; },
+  // Hand the session's files to a replacement worker (see WITH_ARROW above). Files shown in
+  // place are handed over as File objects, without reading them.
   snapshot: () => {
-    const files = listFiles("/data").map((path) => ({ path, bytes: py.FS.readFile(path) }));
-    return { files, counter, transfer: files.map((f) => f.bytes.buffer) };
+    const inPlace = (path) => [...mounted.keys()].some((dir) => path.startsWith(`${dir}/`));
+    const files = listFiles("/data").filter((path) => !inPlace(path)).map((path) => ({ path, bytes: py.FS.readFile(path) }));
+    const mounts = [...mounted].map(([dir, { name, file }]) => ({ dir, name, file }));
+    return { files, mounts, counter, transfer: files.map((f) => f.bytes.buffer) };
   },
-  restore: ({ files, counter: last }) => {
+  restore: ({ files, mounts = [], counter: last }) => {
     for (const { path, bytes } of files) {
       py.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
       py.FS.writeFile(path, bytes);
     }
+    for (const { dir, name, file } of mounts) mountFile(dir, name, file);
     counter = Math.max(counter, last);
     return {};
   },

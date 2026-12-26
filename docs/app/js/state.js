@@ -178,7 +178,10 @@ function validate(file) {
     return `Unsupported file type "${ext(file.name) || "none"}". Use ${ACCEPTED.join(", ")}.`;
   }
   if (file.size === 0) return "The file is empty.";
-  if (file.size > max) return `The file is larger than the ${state.settings.maxFileMB} MB limit set in Settings.`;
+  if (file.size > max) {
+    const limit = state.settings.maxFileMB >= 1024 ? `${state.settings.maxFileMB / 1024} GB` : `${state.settings.maxFileMB} MB`;
+    return `The file is larger than the ${limit} limit set in Settings.`;
+  }
   return null;
 }
 
@@ -196,37 +199,27 @@ export function addFiles(list) {
   changed();
 }
 
-function read(entry) {
+// The engine reads the file from disk in place, so nothing is copied into memory first
+// and a 1 GB zip is ready at once.
+async function read(entry) {
   entry.status = "reading";
   entry.progress = 0;
   entry.error = null;
-  const reader = new FileReader();
-  entry.reader = reader;
-  reader.onprogress = (e) => {
-    if (e.lengthComputable) { entry.progress = e.loaded / e.total; changed(); }
-  };
-  reader.onabort = () => { entry.status = "cancelled"; entry.reader = null; changed(); };
-  reader.onerror = () => {
-    entry.status = "failed";
-    entry.error = "The browser could not read this file. Check that it is not open or locked by another program.";
-    entry.reader = null;
-    changed();
-  };
-  reader.onload = async () => {
-    entry.reader = null;
-    entry.progress = 1;
-    try {
-      const { path } = await call("write", { file: { name: entry.name, buffer: reader.result } }, [reader.result]);
-      entry.path = path;
-      entry.status = "ready";
-      if (state.settings.autoScan) scanFiles([entry]);
-    } catch (err) {
-      entry.status = "failed";
-      entry.error = err.message;
+  changed();
+  try {
+    const { path } = await call("write", { file: { name: entry.name, file: entry.file } });
+    if (!state.files.includes(entry)) { // removed while it was being opened
+      call("remove", { path }).catch(() => {});
+      return;
     }
-    changed();
-  };
-  reader.readAsArrayBuffer(entry.file);
+    entry.path = path;
+    entry.progress = 1;
+    entry.status = "ready";
+    if (state.settings.autoScan) scanFiles([entry]);
+  } catch (err) {
+    entry.status = "failed";
+    entry.error = err.message || "The browser could not read this file. Check that it is not open or locked by another program.";
+  }
   changed();
 }
 

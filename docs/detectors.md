@@ -138,6 +138,16 @@ These run on zip archives and folders with at least two files, whatever the file
 | `files.unpadded_numbers` | info | C | no leading zeros, so 10 sorts before 2 |
 | `files.mixed_names` | info | S | a few files do not follow the naming pattern of the rest |
 | `files.unexpected_types` | info | S | a `.docx` among 500 `.bin` files |
+| `files.duplicate_content` | warning | C | two files have exactly the same bytes (critical when their names say different settings, so one label is wrong) |
+| `files.blank_content` | critical | C | a file is one byte value repeated, such as all zeros: the recording or copy failed |
+| `files.zero_padded` | warning | S | a file ends in a long run of zeros that the others do not have: a recording cut short and filled up |
+| `files.content_outliers` | warning | S | a file's bytes differ sharply from the other recordings of its setting or folder, e.g. a saturated receiver |
+| `files.distinct_settings` | info | S | every recording of one setting differs from the rest in the same way, e.g. a baseline with the sensor off |
+| `files.missing_combinations` | warning | S | names combine settings (`F59.5 2Tx`) and one combination has no files |
+| `files.uneven_repeats` | warning | S | most settings were recorded 3 times (`x`, `x (2)`, `x (3)`) and this one fewer or more |
+| `files.inconsistent_spelling` | warning | C | a name part is written `1tx` in a few files and `1Tx` in the rest |
+| `files.case_clash` | warning | C | names that differ only in capital letters, so one is lost on Windows and macOS |
+| `files.awkward_names` | info | C | commas, semicolons, quotes or similar in file or folder names |
 
 ## PyTorch datasets
 

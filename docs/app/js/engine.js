@@ -104,7 +104,7 @@ function enableArrow() {
     try {
       const data = await next.boot;
       const snap = await send(worker, "snapshot");
-      await send(next.w, "restore", { files: snap.files, counter: snap.counter }, snap.files.map((f) => f.bytes.buffer));
+      await send(next.w, "restore", { files: snap.files, mounts: snap.mounts, counter: snap.counter }, snap.files.map((f) => f.bytes.buffer));
       worker.terminate();
       worker = next.w;
       booted = next.boot;
@@ -120,19 +120,27 @@ function enableArrow() {
   return run;
 }
 
-// The file names in a zip's central directory, read without unpacking it ([] if it cannot be read).
-function zipNames(buffer) {
-  if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 22) return [];
-  const view = new DataView(buffer);
-  const decoder = new TextDecoder("utf-8");
-  for (let i = buffer.byteLength - 22; i >= Math.max(0, buffer.byteLength - 65557); i--) {
-    if (view.getUint32(i, true) !== 0x06054b50) continue;
+// The file names in a zip's central directory, read from the end of the file without
+// loading or unpacking the rest ([] if it cannot be read).
+async function zipNames(file) {
+  if (!(file instanceof Blob) || file.size < 22) return [];
+  const tailStart = Math.max(0, file.size - 65557);
+  const tail = new DataView(await file.slice(tailStart).arrayBuffer());
+  for (let i = tail.byteLength - 22; i >= 0; i--) {
+    if (tail.getUint32(i, true) !== 0x06054b50) continue;
+    const count = tail.getUint16(i + 10, true);
+    const size = tail.getUint32(i + 12, true);
+    const offset = tail.getUint32(i + 16, true);
+    if (offset + size > file.size) return [];
+    const dir = await file.slice(offset, offset + size).arrayBuffer();
+    const view = new DataView(dir);
+    const decoder = new TextDecoder("utf-8");
     const names = [];
-    let at = view.getUint32(i + 16, true);
-    for (let n = view.getUint16(i + 10, true); n > 0 && at + 46 <= buffer.byteLength; n--) {
+    let at = 0;
+    for (let n = count; n > 0 && at + 46 <= dir.byteLength; n--) {
       if (view.getUint32(at, true) !== 0x02014b50) break;
       const nameLength = view.getUint16(at + 28, true);
-      names.push(decoder.decode(new Uint8Array(buffer, at + 46, Math.min(nameLength, buffer.byteLength - at - 46))));
+      names.push(decoder.decode(new Uint8Array(dir, at + 46, Math.min(nameLength, dir.byteLength - at - 46))));
       at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
     }
     return names;
@@ -141,8 +149,16 @@ function zipNames(buffer) {
 }
 
 const ARROW_FILES = /\.(parquet|pq|feather)$/i;
-const needsArrow = (file) => ARROW_FILES.test(file?.name || "")
-  || (/\.zip$/i.test(file?.name || "") && zipNames(file.buffer).some((n) => ARROW_FILES.test(n)));
+async function needsArrow(payload) {
+  const name = payload?.name || payload?.file?.name || "";
+  if (ARROW_FILES.test(name)) return true;
+  if (!/\.zip$/i.test(name) || !payload?.file) return false;
+  try {
+    return (await zipNames(payload.file)).some((n) => ARROW_FILES.test(n));
+  } catch {
+    return false;
+  }
+}
 
 export function onEngine(fn) {
   listeners.add(fn);
@@ -151,7 +167,7 @@ export function onEngine(fn) {
 
 export async function call(action, payload = {}, transfer = []) {
   if (engine.status === "failed") throw new Error(engine.error);
-  if (action === "write" && needsArrow(payload.file) && !engine.arrow) await enableArrow();
+  if (action === "write" && !engine.arrow && await needsArrow(payload.file)) await enableArrow();
   await gate;
   await booted;
   return send(worker, action, payload, transfer);

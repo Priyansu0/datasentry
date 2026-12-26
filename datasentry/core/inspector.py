@@ -138,7 +138,8 @@ def _check_files(dataset: TabularDataset | ImageDataset | FileDataset, cfg: Conf
     files = dataset.data_files
     if len(files) < 2 and not isinstance(dataset, FileDataset):
         return None
-    ctx = FilesContext(dataset=dataset, files=files, config=cfg, root=dataset.files_root)
+    ctx = FilesContext(dataset=dataset, files=files, config=cfg, root=dataset.files_root,
+                       store=getattr(dataset, "store", None))
     for detector in get_detectors("files", cfg.disable):
         _run(detector, ctx, issues, skipped, ran, None)
     profile = _files_profile(files)
