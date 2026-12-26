@@ -7,8 +7,9 @@ datasentry [--version] COMMAND [OPTIONS]
 | Command | What it does |
 |---|---|
 | `demo [DIR]` | Create sample datasets with known problems and inspect one. The fastest way to see what DataSentry does. |
-| `inspect PATH` | Print a summary and write an HTML report (default `datasentry-report.html`). PATH can be a file, folder, SQLite file, URL or `hf://` dataset; see [Data sources](data-sources.md). |
+| `inspect PATH` | Print a summary and write an HTML report (default `datasentry-report.html`). PATH can be a file, folder, `.zip`, SQLite file, URL or `hf://` dataset; see [Data sources](data-sources.md). |
 | `fix PATH` | Apply safe fixes; write `<name>.clean.<ext>` and a `<name>.clean.py` script. See [Fixing data](fixing.md). |
+| `rename PATH` | Write a copy of a folder or zip with consistent, numbered file names. See [File checks](file-names-and-sizes.md). |
 | `baseline PATH` | Save a data contract (`datasentry.baseline.json`) to check future data against. See [Data contracts](contracts.md). |
 | `report PATH` | Write a report without the terminal summary. `-f html\|json\|markdown`. |
 | `compare OLD NEW` | Compare two versions; writes `datasentry-compare.html`. |

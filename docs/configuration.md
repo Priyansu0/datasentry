@@ -34,6 +34,7 @@ near_constant = 0.99
 drift_psi_moderate = 0.10
 drift_psi_significant = 0.25
 min_image_side = 32
+# file_size_ratio = 1.1      # files in a folder must be within 1.1x of the typical size (unset: only clear outliers)
 max_rows_expensive = 200000  # rows sampled for expensive checks
 
 [gate]

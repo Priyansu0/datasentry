@@ -79,6 +79,7 @@ nav:
       - Data contracts: contracts.md
       - Text and LLM data: text-and-llm.md
       - Data sources: data-sources.md
+      - File checks: file-names-and-sizes.md
       - Command line: cli.md
       - Python SDK: python-sdk.md
       - Configuration: configuration.md

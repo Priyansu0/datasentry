@@ -39,7 +39,7 @@ CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "datase
 CORE_FILES = ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json"]
 # Loaded at start-up, and on demand (pyarrow only when a Parquet file is added).
 PACKAGES = ["pandas", "numpy", "pydantic", "jinja2", "micropip", "narwhals", "packaging"]
-ON_DEMAND = ["pyarrow"]
+ON_DEMAND = ["pyarrow", "pillow"]  # pillow: when a zip (which may hold images) is scanned
 
 EXTRA_WHEELS = ["openpyxl>=3.1,<4", "et-xmlfile"]
 LAZY_WHEELS = {"plotly": "plotly>=5,<8"}

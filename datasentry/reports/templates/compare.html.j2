@@ -30,7 +30,7 @@
     {{ ring(c.new_score, new_ring, 'new') }}
     <div class="facts" style="flex:1;min-width:300px;margin:0">
       <div class="fact"><div class="k">Score change</div><div class="v" style="color:{{ '#00700f' if c.score_delta >= 0 else '#dc3c3d' }}">{{ '%+.1f' | format(c.score_delta) }}</div></div>
-      <div class="fact"><div class="k">{{ 'Images' if c.kind == 'image' else 'Rows' }}</div><div class="v">{{ c.old_rows | intc }} → {{ c.new_rows | intc }}</div></div>
+      <div class="fact"><div class="k">{{ {'image': 'Images', 'files': 'Files'}.get(c.kind, 'Rows') }}</div><div class="v">{{ c.old_rows | intc }} → {{ c.new_rows | intc }}</div></div>
       <div class="fact"><div class="k">Drifted columns</div><div class="v">{{ c.drifted_columns | length }}</div></div>
       <div class="fact"><div class="k">New issues</div><div class="v">{{ c.new_issues | length }}</div></div>
       <div class="fact"><div class="k">Resolved issues</div><div class="v">{{ c.resolved_issues | length }}</div></div>

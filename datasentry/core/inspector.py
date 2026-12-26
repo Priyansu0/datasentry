@@ -11,12 +11,21 @@ import pandas as pd
 
 from .. import __version__
 from .. import detectors as _builtin_detectors  # noqa: F401  (registers detectors)
+from .._utils import human_bytes
 from ..config import Config, resolve_config
-from ..detectors.base import DatasetContext, ImageContext, SplitContext, get_detectors
+from ..detectors.base import DatasetContext, FilesContext, ImageContext, SplitContext, get_detectors
 from ..errors import ConfigError
-from ..io.loader import ImageDataset, TabularDataset, load
+from ..io.loader import FileDataset, ImageDataset, TabularDataset, load
 from ..io.positions import row_positions
-from ..models import Issue, Report, Severity, SkippedDetector, SplitProfile
+from ..models import (
+    FilesProfile,
+    FileTypeStats,
+    Issue,
+    Report,
+    Severity,
+    SkippedDetector,
+    SplitProfile,
+)
 from .images import image_profile, scan_images
 from .profiler import looks_like_id_name, profile_split
 from .scoring import score_issues
@@ -108,6 +117,50 @@ def _locate_examples(issues: list[Issue], dataset: TabularDataset) -> None:
         ]
 
 
+def _files_profile(files: list) -> FilesProfile:
+    sizes = sorted(f.bytes for f in files)
+    types: dict[str, FileTypeStats] = {}
+    for f in files:
+        ext = f.extension or "(none)"
+        t = types.setdefault(ext, FileTypeStats(files=0, bytes=0))
+        t.files += 1
+        t.bytes += f.bytes
+    return FilesProfile(
+        total_files=len(files), total_bytes=sum(sizes), min_bytes=sizes[0], max_bytes=sizes[-1],
+        median_bytes=sizes[len(sizes) // 2],
+        types=dict(sorted(types.items(), key=lambda kv: (-kv[1].files, kv[0]))),
+    )
+
+
+def _check_files(dataset: TabularDataset | ImageDataset | FileDataset, cfg: Config, issues: list[Issue],
+                 skipped: list[SkippedDetector], ran: list[str], notes: list[str]) -> FilesProfile | None:
+    """Run the file size, name and type checks on datasets made of several files."""
+    files = dataset.data_files
+    if len(files) < 2 and not isinstance(dataset, FileDataset):
+        return None
+    ctx = FilesContext(dataset=dataset, files=files, config=cfg, root=dataset.files_root)
+    for detector in get_detectors("files", cfg.disable):
+        _run(detector, ctx, issues, skipped, ran, None)
+    profile = _files_profile(files)
+    if not isinstance(dataset, FileDataset):  # a files report shows these numbers at the top
+        notes.append(f"{profile.total_files:,} data files, {human_bytes(profile.total_bytes)} in total; sizes from "
+                 f"{human_bytes(profile.min_bytes)} to {human_bytes(profile.max_bytes)}.")
+    return profile
+
+
+def _inspect_files(dataset: FileDataset, cfg: Config) -> Report:
+    issues: list[Issue] = []
+    skipped: list[SkippedDetector] = []
+    ran: list[str] = []
+    notes = list(dataset.notes)
+    profile = _check_files(dataset, cfg, issues, skipped, ran, notes)
+    report = Report(
+        datasentry_version=__version__, created_at=_now(), name=dataset.name, source=dataset.source,
+        kind="files", files_profile=profile, detectors_run=ran, skipped_detectors=skipped, notes=notes,
+    )
+    return _finalise(report, issues, cfg)
+
+
 def _finalise(report: Report, issues: list[Issue], config: Config) -> Report:
     kept, ignored = [], 0
     for issue in issues:
@@ -157,6 +210,8 @@ def inspect(
 
     if isinstance(dataset, ImageDataset):
         report = _inspect_images(dataset, cfg)
+    elif isinstance(dataset, FileDataset):
+        report = _inspect_files(dataset, cfg)
     else:
         report = _inspect_tabular(dataset, cfg)
     report.duration_seconds = round(time.perf_counter() - started, 3)
@@ -223,6 +278,7 @@ def _inspect_tabular(dataset: TabularDataset, cfg: Config) -> Report:
         ran.append("contract")
 
     notes = list(dataset.notes)
+    files_profile = _check_files(dataset, cfg, issues, skipped, ran, notes)
     if inferred:
         notes.append(f"Target column '{target}' was inferred from its name. Pass --target to override.")
     elif target is None:
@@ -236,7 +292,7 @@ def _inspect_tabular(dataset: TabularDataset, cfg: Config) -> Report:
     report = Report(
         datasentry_version=__version__, created_at=_now(), name=dataset.name, source=dataset.source,
         kind="tabular", target=target, target_inferred=inferred, splits=list(profiles.values()),
-        detectors_run=ran, skipped_detectors=skipped, notes=notes,
+        files_profile=files_profile, detectors_run=ran, skipped_detectors=skipped, notes=notes,
     )
     return _finalise(report, issues, cfg)
 
@@ -249,12 +305,14 @@ def _inspect_images(dataset: ImageDataset, cfg: Config) -> Report:
     ran: list[str] = []
     for detector in get_detectors("image", cfg.disable):
         _run(detector, ctx, issues, skipped, ran, None)
+    notes = list(dataset.notes)
+    files_profile = _check_files(dataset, cfg, issues, skipped, ran, notes)
     labels = {r.label for r in records if r.label}
     report = Report(
         datasentry_version=__version__, created_at=_now(), name=dataset.name, source=dataset.source,
         kind="image", target="class folder" if labels else None,
-        image_profile=image_profile(records),
-        detectors_run=ran, skipped_detectors=skipped, notes=list(dataset.notes),
+        image_profile=image_profile(records), files_profile=files_profile,
+        detectors_run=ran, skipped_detectors=skipped, notes=notes,
     )
     return _finalise(report, issues, cfg)
 

@@ -20,7 +20,7 @@ def report_text(report: Report, max_issues: int = 20) -> str:
             f"Images: {ip.total_images:,} ({ip.readable_images:,} readable, {human_bytes(ip.total_bytes)})"
             + (f"  ·  splits: {', '.join(f'{k}={v:,}' for k, v in ip.splits.items())}" if len(ip.splits) > 1 else "")
         )
-    else:
+    elif report.kind != "files":
         for s in report.splits:
             lines.append(
                 f"Split '{s.name}': {s.rows:,} rows × {s.columns} columns, "
@@ -33,6 +33,8 @@ def report_text(report: Report, max_issues: int = 20) -> str:
                 f"Across splits: {plural(shared, 'row')} also in another split" if shared
                 else "Across splits: no rows shared between splits"
             )
+    if report.files_profile:
+        lines.append(f"Files: {report.files_profile.summary()}")
     if report.target:
         lines.append(f"Target: {report.target}" + (" (inferred)" if report.target_inferred else ""))
     lines.append("")

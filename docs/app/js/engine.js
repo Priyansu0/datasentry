@@ -120,7 +120,29 @@ function enableArrow() {
   return run;
 }
 
-const needsArrow = (name) => /\.parquet$/i.test(name || "");
+// The file names in a zip's central directory, read without unpacking it ([] if it cannot be read).
+function zipNames(buffer) {
+  if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 22) return [];
+  const view = new DataView(buffer);
+  const decoder = new TextDecoder("utf-8");
+  for (let i = buffer.byteLength - 22; i >= Math.max(0, buffer.byteLength - 65557); i--) {
+    if (view.getUint32(i, true) !== 0x06054b50) continue;
+    const names = [];
+    let at = view.getUint32(i + 16, true);
+    for (let n = view.getUint16(i + 10, true); n > 0 && at + 46 <= buffer.byteLength; n--) {
+      if (view.getUint32(at, true) !== 0x02014b50) break;
+      const nameLength = view.getUint16(at + 28, true);
+      names.push(decoder.decode(new Uint8Array(buffer, at + 46, Math.min(nameLength, buffer.byteLength - at - 46))));
+      at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+    }
+    return names;
+  }
+  return [];
+}
+
+const ARROW_FILES = /\.(parquet|pq|feather)$/i;
+const needsArrow = (file) => ARROW_FILES.test(file?.name || "")
+  || (/\.zip$/i.test(file?.name || "") && zipNames(file.buffer).some((n) => ARROW_FILES.test(n)));
 
 export function onEngine(fn) {
   listeners.add(fn);
@@ -129,7 +151,7 @@ export function onEngine(fn) {
 
 export async function call(action, payload = {}, transfer = []) {
   if (engine.status === "failed") throw new Error(engine.error);
-  if (action === "write" && needsArrow(payload.file?.name) && !engine.arrow) await enableArrow();
+  if (action === "write" && needsArrow(payload.file) && !engine.arrow) await enableArrow();
   await gate;
   await booted;
   return send(worker, action, payload, transfer);

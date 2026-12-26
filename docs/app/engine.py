@@ -60,13 +60,20 @@ def _issue(i) -> dict:
         "split": i.split,
         "rows": i.affected_rows,
         "fraction": i.affected_fraction,
+        "unit": i.unit,
         "examples": i.example_labels()[:5],
     }
 
 
 def _summary(report: Report) -> dict:
+    fp = report.files_profile
     return {
         "name": report.name,
+        "kind": report.kind,
+        "files": None if fp is None else {
+            "count": fp.total_files, "bytes": fp.total_bytes,
+            "types": {ext: t.files for ext, t in fp.types.items()},
+        },
         "score": round(report.score, 1),
         "grade": report.grade,
         "target": report.target,
@@ -109,6 +116,9 @@ def inspect(main: str, test: str | None = None, target: str | None = None) -> st
     """Inspect ``main`` (with ``test`` as a held-out split) and return the summary and full report."""
     test, target = _none(test), _none(target)
     name = Path(main).name
+    if test and any(Path(p).suffix.lower() == ".zip" for p in (main, test)):
+        raise ValueError("Scan a .zip file on its own. To check a train/test pair, put train and test "
+                         "files (or folders) in one zip.")
     if test:
         (train_df, train_file), (test_df, test_file) = _split(main), _split(test)
         name = f"{name} + {Path(test).name}"
@@ -130,6 +140,8 @@ def report_html(report_json: str) -> str:
 def fix(main: str, target: str | None = None, include_suspected: bool = False) -> str:
     """Apply the safe fixes to ``main`` and return the cleaned file and script."""
     source = Path(main)
+    if source.suffix.lower() == ".zip":
+        raise ValueError("Fixes work on one table at a time. Extract the zip and add the file you want to fix.")
     result = datasentry.fix(main, target=_none(target), include_suspected=bool(include_suspected))
     suffix = source.suffix.lower() if source.suffix.lower() in WRITABLE else ".csv"
     out = DATA / "out" / f"{source.stem}_clean{suffix}"

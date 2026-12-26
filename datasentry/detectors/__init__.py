@@ -2,6 +2,7 @@
 
 from . import (  # noqa: F401
     duplicates,
+    files,
     images,
     imbalance,
     label_errors,
@@ -18,6 +19,7 @@ from . import (  # noqa: F401
 from .base import (
     DatasetContext,
     Detector,
+    FilesContext,
     ImageContext,
     ImageRecord,
     SplitContext,
@@ -30,6 +32,7 @@ from .base import (
 __all__ = [
     "DatasetContext",
     "Detector",
+    "FilesContext",
     "ImageContext",
     "ImageRecord",
     "SplitContext",

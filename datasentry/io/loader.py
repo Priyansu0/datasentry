@@ -6,7 +6,11 @@ Everything is read locally: DataSentry never uploads data anywhere.
 from __future__ import annotations
 
 import csv
+import os
 import re
+import shutil
+import weakref
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -14,6 +18,8 @@ from typing import Any
 import pandas as pd
 
 from ..errors import DatasetLoadError, DatasetNotFoundError, UnsupportedFormatError
+from .archive import content_root, extract_zip
+from .filenames import natural_key, pair_group
 from .positions import SourceFile
 
 TABULAR_EXTENSIONS = {
@@ -32,6 +38,9 @@ TABULAR_EXTENSIONS = {
     ".feather": "feather",
 }
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp", ".tif", ".tiff"}
+ARCHIVE_EXTENSIONS = {".zip"}
+# Above this many files, files with the same columns are read as parts of one table.
+MAX_SEPARATE_TABLES = 20
 IGNORED_FILES = {".ds_store", "thumbs.db", "desktop.ini"}
 
 _SPLIT_ALIASES = {
@@ -51,6 +60,47 @@ def canonical_split(name: str) -> str | None:
     return None
 
 
+@dataclass(frozen=True)
+class FileEntry:
+    """One file of a multi-file dataset; ``path`` is relative and uses '/'."""
+
+    path: str
+    bytes: int
+
+    @property
+    def folder(self) -> str:
+        return self.path.rpartition("/")[0]
+
+    @property
+    def stem(self) -> str:
+        return Path(self.path).stem
+
+    @property
+    def extension(self) -> str:
+        return Path(self.path).suffix.lower()
+
+    @property
+    def is_table(self) -> bool:
+        return self.extension in TABULAR_EXTENSIONS and self.extension != ".txt"
+
+    @property
+    def is_data(self) -> bool:
+        return self.is_table or self.extension in IMAGE_EXTENSIONS
+
+
+def list_files(root: Path) -> list[FileEntry]:
+    """Every visible file below ``root``, in natural order (2 before 10)."""
+    found = []
+    for folder, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        for name in names:
+            p = Path(folder, name)
+            if name.startswith(".") or name.lower() in IGNORED_FILES or not p.is_file():
+                continue
+            found.append(FileEntry(p.relative_to(root).as_posix(), p.stat().st_size))
+    return sorted(found, key=lambda f: natural_key(f.path))
+
+
 @dataclass
 class TabularDataset:
     name: str
@@ -61,6 +111,11 @@ class TabularDataset:
     kind: str = "tabular"
     # The file each split was read from, so findings can name a line or sheet row.
     files: dict[str, SourceFile] = field(default_factory=dict)
+    # Set for folders and zip archives.
+    data_files: list[FileEntry] = field(default_factory=list)
+    unreadable: list[str] = field(default_factory=list)
+    combined_files: int = 0
+    files_root: Path | None = None
 
     @property
     def rows(self) -> int:
@@ -90,13 +145,38 @@ class ImageDataset:
     empty_class_dirs: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     kind: str = "image"
+    data_files: list[FileEntry] = field(default_factory=list)
+
+    @property
+    def files_root(self) -> Path:
+        return self.root
 
     @property
     def rows(self) -> int:
         return len(self.items)
 
 
-Dataset = TabularDataset | ImageDataset
+@dataclass
+class FileDataset:
+    """A folder or zip of files that are neither tables nor images: recordings, arrays, raw captures."""
+
+    name: str
+    root: Path
+    source: str
+    data_files: list[FileEntry]
+    notes: list[str] = field(default_factory=list)
+    kind: str = "files"
+
+    @property
+    def files_root(self) -> Path:
+        return self.root
+
+    @property
+    def rows(self) -> int:
+        return len(self.data_files)
+
+
+Dataset = TabularDataset | ImageDataset | FileDataset
 
 
 # ---------------------------------------------------------------------------- files
@@ -246,37 +326,115 @@ def _load_directory(path: Path, sample_rows: int | None) -> Dataset:
             has_images = any(f.suffix.lower() in IMAGE_EXTENSIONS for f in sub.rglob("*"))
             if len(files) == 1 and not has_images:
                 tabular.append(files[0])
+    has_images = not tabular and any(
+        p.suffix.lower() in IMAGE_EXTENSIONS for p in path.rglob("*") if p.is_file()
+    )
+    everything = list_files(path)
+    if not tabular and not has_images:  # tables in ordinary sub-folders
+        tabular = [path / f.path for f in everything if f.is_table]
+    if tabular and _tables_describe_other_files(path, tabular, everything):
+        return FileDataset(name=path.name, root=path, source=str(path), data_files=everything, notes=[
+            "The tables here describe other files (capture_1.json next to capture_1.bin), so the files "
+            "themselves were checked: sizes, names, types and missing partners."])
     if tabular:
         splits: dict[str, pd.DataFrame] = {}
         files: dict[str, SourceFile] = {}
         named = {p: canonical_split(p.stem) or canonical_split(p.parent.name) for p in tabular}
         is_split = all(named.values()) and len(set(named.values())) == len(tabular)
         notes = []
+        unreadable: list[str] = []
+        stems = Counter(p.stem for p in tabular)
         for p in tabular:
-            key = named[p] if is_split else p.stem
-            df, src = read_table_source(p, sample_rows)
+            rel = p.relative_to(path)
+            key = named[p] if is_split else p.stem if stems[p.stem] == 1 else rel.as_posix()
+            try:
+                df, src = read_table_source(p, sample_rows)
+            except DatasetLoadError as exc:
+                if is_split or len(tabular) == 1:
+                    raise
+                unreadable.append(f"{rel.as_posix()}: {exc}")
+                continue
             splits[key] = _clean_frame(df)  # type: ignore[index]
             if src is not None:
                 files[key] = src  # type: ignore[index]
-        if len(tabular) > 1 and not is_split:
+        if not splits:
+            raise DatasetLoadError(f"None of the {len(tabular)} data files in {path.name} could be read.",
+                                   hint=unreadable[0])
+        combined = 0
+        if len(splits) > MAX_SEPARATE_TABLES and not is_split:
+            splits, files, combined = _combine_parts(splits, files)
+            notes.append(f"{combined:,} files with the same columns were read as parts of one table.")
+        if len(splits) > 1 and not is_split:
             notes.append(
-                f"Found {len(tabular)} files that are not named as train/validation/test splits; "
+                f"Found {len(splits)} {'groups of ' if combined else ''}files that are not named as train/validation/test splits; "
                 "each was inspected separately and cross-split leakage checks were skipped."
             )
         ordered = _order_splits(splits)
         return TabularDataset(
             name=path.name, splits=ordered, source=str(path), is_split=is_split, notes=notes, files=files,
+            data_files=everything, unreadable=unreadable, combined_files=combined, files_root=path,
         )
 
-    has_images = any(
-        p.suffix.lower() in IMAGE_EXTENSIONS for p in path.rglob("*") if p.is_file()
-    )
     if has_images:
-        return _scan_images(path)
+        images = _scan_images(path)
+        images.data_files = [f for f in everything if f.is_data]
+        return images
+    if everything:  # audio, arrays, radar captures ...: only the file checks apply
+        return FileDataset(name=path.name, root=path, source=str(path), data_files=everything, notes=[
+            "No tables or images were found, so only file sizes, names and types were checked."])
     raise UnsupportedFormatError(
-        f"No supported data files found in {path}.",
-        hint="DataSentry reads CSV, TSV, Excel, Parquet, JSON/JSONL files and image folders.",
+        f"{path} contains no files.",
+        hint="DataSentry reads CSV, TSV, Excel, Parquet, JSON/JSONL files, image folders and folders of other files.",
     )
+
+
+def _tables_describe_other_files(root: Path, tables: list[Path], files: list[FileEntry]) -> bool:
+    """True when most tables are settings or labels for other files with the same name."""
+    others = {(pair_group(f.folder), f.stem) for f in files if not f.is_data}
+    if not others:
+        return False
+    partners = 0
+    for t in tables:
+        rel = t.relative_to(root)
+        partners += (pair_group(rel.parent.as_posix() if rel.parent != Path(".") else ""), t.stem) in others
+    return partners * 2 >= len(tables)
+
+
+def _combine_parts(
+    splits: dict[str, pd.DataFrame], files: dict[str, SourceFile]
+) -> tuple[dict[str, pd.DataFrame], dict[str, SourceFile], int]:
+    """Join tables that have the same columns; the rest stay separate."""
+    groups: dict[frozenset[str], list[str]] = {}
+    for key, df in splits.items():
+        groups.setdefault(frozenset(df.columns), []).append(key)
+    out: dict[str, pd.DataFrame] = {}
+    combined = 0
+    for keys in groups.values():
+        if len(keys) == 1:
+            out[keys[0]] = splits[keys[0]]
+            continue
+        keys.sort(key=natural_key)
+        combined += len(keys)
+        name = "data" if len(groups) == 1 else f"{keys[0]} … {keys[-1]}"
+        out[name] = pd.concat([splits[k] for k in keys], ignore_index=True, sort=False)
+    return out, {k: v for k, v in files.items() if k in out and out[k] is splits.get(k)}, combined
+
+
+def _load_zip(path: Path, *, name: str | None, sample_rows: int | None) -> Dataset:
+    root, notes = extract_zip(path)
+    try:
+        ds = _load_directory(content_root(root, IMAGE_EXTENSIONS), sample_rows)
+    except UnsupportedFormatError as exc:
+        shutil.rmtree(root, ignore_errors=True)
+        raise UnsupportedFormatError(f"No supported data files found in {path.name}.", hint=exc.hint) from exc
+    except BaseException:
+        shutil.rmtree(root, ignore_errors=True)
+        raise
+    # Images and row positions are read later, so the files live as long as the dataset.
+    weakref.finalize(ds, shutil.rmtree, root, ignore_errors=True)
+    ds.name, ds.source = name or path.stem, str(path)
+    ds.notes = notes + ds.notes
+    return ds
 
 
 def _order_splits(splits: dict[str, Any]) -> dict[str, Any]:
@@ -327,7 +485,6 @@ def _load_sqlite(path: Path, table: str | None, *, name: str | None, sample_rows
 def _load_remote(source: str, *, name: str | None, sample_rows: int | None) -> Dataset | None:
     """URLs, Hugging Face datasets and database URLs; None if ``source`` is a local path."""
     if source.startswith(("http://", "https://")):
-        import shutil
         import tempfile
         import urllib.parse
         import urllib.request
@@ -341,9 +498,9 @@ def _load_remote(source: str, *, name: str | None, sample_rows: int | None) -> D
                     shutil.copyfileobj(resp, fh)
             except OSError as exc:
                 raise DatasetLoadError(f"Could not download {source}: {exc}") from exc
-            if target.suffix.lower() not in TABULAR_EXTENSIONS:
+            if target.suffix.lower() not in TABULAR_EXTENSIONS.keys() | ARCHIVE_EXTENSIONS:
                 raise UnsupportedFormatError(f"Cannot tell the file type of {source}.",
-                                             hint="Use a URL that ends in .csv, .parquet, .json, .xlsx ...")
+                                             hint="Use a URL that ends in .csv, .zip, .parquet, .json, .xlsx ...")
             ds = load(target, name=name or target.stem, sample_rows=sample_rows)
             ds.source = source
             if isinstance(ds, TabularDataset):
@@ -395,7 +552,7 @@ def load(source: Any, *, name: str | None = None, sample_rows: int | None = None
     ``source`` may be a path (file or folder), a pandas DataFrame, a polars
     DataFrame, or a dict mapping split names to DataFrames.
     """
-    if isinstance(source, (TabularDataset, ImageDataset)):
+    if isinstance(source, (TabularDataset, ImageDataset, FileDataset)):
         return source
     if isinstance(source, pd.DataFrame):
         df = source.head(sample_rows) if sample_rows else source
@@ -450,6 +607,8 @@ def load(source: Any, *, name: str | None = None, sample_rows: int | None = None
         if name:
             ds.name = name
         return ds
+    if path.suffix.lower() in ARCHIVE_EXTENSIONS:
+        return _load_zip(path, name=name, sample_rows=sample_rows)
     if path.suffix.lower() in IMAGE_EXTENSIONS:
         raise UnsupportedFormatError(
             f"{path.name} is a single image.", hint="Point DataSentry at the folder that contains your images."

@@ -156,7 +156,7 @@ def _write_step_summary(markdown: str) -> None:
 # ----------------------------------------------------------------------------- commands
 @app.command()
 def inspect(
-    path: Annotated[str, typer.Argument(help="A file (CSV, Excel, Parquet, JSON/JSONL, SQLite), a folder of splits or images, a URL, or hf://dataset.")],
+    path: Annotated[str, typer.Argument(help="A file (CSV, Excel, Parquet, JSON/JSONL, SQLite), a .zip or folder of files, splits or images, a URL, or hf://dataset.")],
     target: TargetOpt = None,
     output: Annotated[Path | None, typer.Option("--output", "-o", help="Where to write the HTML report.")] = Path("datasentry-report.html"),
     json_out: Annotated[Path | None, typer.Option("--json", help="Also write a JSON report here.")] = None,
@@ -374,6 +374,44 @@ def fix(
         result.save(output, script=script)
         console.print(f"\n[bold]Cleaned data:[/bold] {output}")
         console.print(f"[bold]Script:[/bold]       {script}  [dim](review it, commit it, re-run it on new data)[/dim]")
+    except DataSentryError as exc:
+        _fail(exc)
+
+
+@app.command()
+def rename(
+    path: Annotated[Path, typer.Argument(help="The folder or .zip whose files need consistent names.")],
+    output: Annotated[Path | None, typer.Option("--output", "-o", help="New folder, or .zip file. Default: <name>-renamed.")] = None,
+    pattern: Annotated[str, typer.Option("--pattern", "-p", help="Name pattern using {folder}, {split} and {n}.")] = "{folder}_{n}",
+    start: Annotated[int, typer.Option("--start", help="First number.", min=0)] = 1,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Show the new names without writing anything.")] = False,
+) -> None:
+    """Write a copy of a dataset with consistent, numbered file names.
+
+    The original is never changed. Images keep matching their labels and masks, and a
+    CSV next to the copy lists every old and new name.
+    """
+    from ..renamer import rename as do_rename
+
+    try:
+        is_zip = path.suffix.lower() == ".zip"
+        name = path.stem if is_zip else path.resolve().name
+        output = output or path.resolve().with_name(f"{name}-renamed{'.zip' if is_zip else ''}")
+        result = do_rename(path, output, pattern=pattern, start=start, dry_run=dry_run)
+        changes = list(result.renamed.items())
+        for old, new in changes[:10]:
+            console.print(f"  {escape(old)} [dim]→[/dim] {escape(new)}", highlight=False)
+        if len(changes) > 10:
+            console.print(f"  [dim]… and {len(changes) - 10:,} more[/dim]")
+        for warning in result.warnings:
+            console.print(f"[yellow]▲[/yellow] {escape(warning)}")
+        kept = len(result.names) - len(changes)
+        console.print(f"\n{len(changes):,} files {'would be ' if dry_run else ''}renamed, {kept:,} kept their name.")
+        if dry_run:
+            console.print("[dim]Dry run: nothing was written.[/dim]")
+        else:
+            console.print(f"[bold]Copy:[/bold]  {escape(str(result.output))}")
+            console.print(f"[bold]Names:[/bold] {escape(str(result.mapping))}")
     except DataSentryError as exc:
         _fail(exc)
 

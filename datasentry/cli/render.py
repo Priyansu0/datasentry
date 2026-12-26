@@ -37,6 +37,11 @@ def render_report(console: Console, report: Report, *, max_issues: int = 25, ver
         facts.add_row("Images", f"{ip.total_images:,} ({ip.readable_images:,} readable, {human_bytes(ip.total_bytes)})")
         if len(ip.splits) > 1:
             facts.add_row("Splits", ", ".join(f"{k} {v:,}" for k, v in ip.splits.items()))
+    elif report.kind == "files" and report.files_profile:
+        fp = report.files_profile
+        facts.add_row("Files", fp.summary())
+        facts.add_row("Sizes", f"{human_bytes(fp.min_bytes)} to {human_bytes(fp.max_bytes)}, "
+                      f"median {human_bytes(fp.median_bytes)}")
     else:
         multi = len(report.splits) > 1
         for s in report.splits:
@@ -49,6 +54,8 @@ def render_report(console: Console, report: Report, *, max_issues: int = 25, ver
                 f"{plural(shared, 'row')} also in another split" if shared else "no rows shared between splits",
                 style="bold red" if shared else "",
             ))
+    if report.kind != "files" and report.files_profile:
+        facts.add_row("Files", report.files_profile.summary())
     if report.target:
         facts.add_row("Target", report.target + (" (inferred)" if report.target_inferred else ""))
     facts.add_row("Time", f"{report.duration_seconds:.2f}s")
@@ -100,7 +107,7 @@ def render_comparison(console: Console, cmp: ComparisonReport) -> None:
     head.append(" → ")
     head.append(f"{cmp.new_score:.0f}", style=_score_style(cmp.new_score))
     head.append(f"  ({cmp.score_delta:+.1f})   ", style="green" if cmp.score_delta >= 0 else "red")
-    unit = "images" if cmp.kind == "image" else "rows"
+    unit = {"image": "images", "files": "files"}.get(cmp.kind, "rows")
     head.append(f"{cmp.old_rows:,} → {cmp.new_rows:,} {unit}   ")
     head.append(f"{len(cmp.drifted_columns)} drifted · {len(cmp.new_issues)} new issues · "
                 f"{len(cmp.resolved_issues)} resolved", style="dim")

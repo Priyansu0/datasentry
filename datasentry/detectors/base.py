@@ -12,6 +12,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from importlib.metadata import entry_points
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import pandas as pd
@@ -20,7 +21,7 @@ from ..models import Category, Confidence, Issue, Severity
 
 if TYPE_CHECKING:
     from ..config import Config
-    from ..io.loader import ImageDataset, TabularDataset
+    from ..io.loader import FileDataset, FileEntry, ImageDataset, TabularDataset
     from ..models import ColumnProfile, SplitProfile
 
 
@@ -94,12 +95,24 @@ class ImageContext:
     config: Config
 
 
+@dataclass
+class FilesContext:
+    """The data files of a folder or zip archive."""
+
+    dataset: TabularDataset | ImageDataset | FileDataset
+    files: list[FileEntry]
+    config: Config
+    #: The folder the relative paths in ``files`` start from; None when the files cannot be opened.
+    root: Path | None = None
+
+
 class Detector(ABC):
     """Base class for all checks."""
 
     name: ClassVar[str]
     description: ClassVar[str] = ""
-    #: "split" runs once per split, "dataset" once across splits, "image" on image datasets.
+    #: "split" runs once per split, "dataset" once across splits, "image" on image datasets,
+    #: "files" on the file names and sizes of any dataset with several files.
     scope: ClassVar[str] = "split"
 
     def skip_reason(self, ctx: Any) -> str | None:

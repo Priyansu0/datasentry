@@ -38,6 +38,8 @@ def report_markdown(report: Report, max_issues: int = 30) -> str:
     if report.image_profile:
         ip = report.image_profile
         out += [f"Images: **{ip.total_images:,}** ({ip.readable_images:,} readable)", ""]
+    if report.files_profile:
+        out += [f"Files: {report.files_profile.summary()}", ""]
     if report.issues:
         out += ["| | Issue | Confidence | Category | Split |", "|---|---|---|---|---|"]
         for i in report.issues[:max_issues]:
@@ -57,7 +59,7 @@ def comparison_markdown(cmp: ComparisonReport) -> str:
         f"## DataSentry comparison: `{cmp.old_name}` → `{cmp.new_name}`",
         "",
         f"Score **{cmp.old_score:.0f} → {cmp.new_score:.0f}** ({cmp.score_delta:+.1f}) · "
-        f"rows {cmp.old_rows:,} → {cmp.new_rows:,} · "
+        f"{ {'image': 'images', 'files': 'files'}.get(cmp.kind, 'rows')} {cmp.old_rows:,} → {cmp.new_rows:,} · "
         f"{len(cmp.drifted_columns)} drifted columns · {len(cmp.new_issues)} new issues · "
         f"{len(cmp.resolved_issues)} resolved",
         "",

@@ -4,7 +4,7 @@ import { call, engine } from "./engine.js";
 import { applyRetention, loadSettings, saveSettings, scans as db } from "./store.js";
 import { SENSITIVE, toast } from "./ui.js";
 
-export const ACCEPTED = [".csv", ".tsv", ".txt", ".xlsx", ".xls", ".json", ".jsonl", ".parquet"];
+export const ACCEPTED = [".csv", ".tsv", ".txt", ".xlsx", ".xls", ".json", ".jsonl", ".parquet", ".zip"];
 
 export const state = {
   settings: loadSettings(),

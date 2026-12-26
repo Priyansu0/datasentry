@@ -120,6 +120,25 @@ These run when you pass a baseline (`--baseline FILE`, `baseline=` in Python or 
 
 Class balance for image datasets uses the same `imbalance.*` codes.
 
+## Files
+
+These run on zip archives and folders with at least two files, whatever the file type. See [File checks](file-names-and-sizes.md).
+
+| Code | Usual severity | | What it means |
+|---|---|---|---|
+| `files.unreadable` | critical | C | a table in the folder cannot be read |
+| `files.empty` | critical | C | a file has 0 bytes |
+| `files.size_mismatch` | critical | C | most files in the folder have exactly one size and this one does not, e.g. a cut-off capture (warning for images) |
+| `files.wrong_content` | critical | C | the content does not match the extension: an HTML error page saved as `.npy`, binary data in a `.csv`, a PNG named `.jpg` (warning) |
+| `files.missing_partner` | warning | C | `12.bin` without the `12.json` that the other recordings have, or an image without its label |
+| `files.size_outliers` | warning | S | a file is far smaller or larger than its neighbours (C when `file_size_ratio` is set) |
+| `files.sequence_gaps` | warning | S | numbers missing from numbered files |
+| `files.repeated_numbers` | warning | C | the same number twice, e.g. `img_1` and `img_001` |
+| `files.leftover_copies` | warning | S | `photo (1).jpg` next to `photo.jpg` |
+| `files.unpadded_numbers` | info | C | no leading zeros, so 10 sorts before 2 |
+| `files.mixed_names` | info | S | a few files do not follow the naming pattern of the rest |
+| `files.unexpected_types` | info | S | a `.docx` among 500 `.bin` files |
+
 ## PyTorch datasets
 
 | Code | Usual severity | | What it means |

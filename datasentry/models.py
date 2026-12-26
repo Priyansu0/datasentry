@@ -77,6 +77,12 @@ class Issue(BaseModel):
     def _jsonable(cls, value: Any) -> Any:
         return to_builtin(value)
 
+    @property
+    def unit(self) -> str:
+        """What ``affected_fraction`` is a share of: rows, images or files."""
+        family = self.code.split(".", 1)[0]
+        return {"files": "files", "image": "images", "images": "images"}.get(family, "rows")
+
     def example_labels(self) -> list[str]:
         """Examples as shown to people: row labels read 'index 600 (line 602 of test.csv)'."""
         if not self.examples_are_rows:
@@ -171,6 +177,30 @@ class ImageProfile(BaseModel):
     size_samples: list[list[int]] = Field(default_factory=list)
 
 
+class FileTypeStats(BaseModel):
+    files: int
+    bytes: int
+
+
+class FilesProfile(BaseModel):
+    """Sizes and types of the files in a folder or zip archive."""
+
+    total_files: int
+    total_bytes: int
+    min_bytes: int
+    median_bytes: int
+    max_bytes: int
+    types: dict[str, FileTypeStats] = Field(default_factory=dict, description="extension -> counts")
+
+    def summary(self, max_types: int = 5) -> str:
+        """'40 files, 9.2 MB · .bin 20, .json 18'."""
+        from ._utils import human_bytes
+
+        types = ", ".join(f"{ext} {t.files:,}" for ext, t in list(self.types.items())[:max_types])
+        more = f" and {len(self.types) - max_types} more types" if len(self.types) > max_types else ""
+        return f"{self.total_files:,} files, {human_bytes(self.total_bytes)} · {types}{more}"
+
+
 class SkippedDetector(BaseModel):
     detector: str
     reason: str
@@ -201,11 +231,12 @@ class Report(BaseModel):
     created_at: str
     name: str
     source: str
-    kind: str = Field(description="tabular, image or torch")
+    kind: str = Field(description="tabular, image, files or torch")
     target: str | None = None
     target_inferred: bool = False
     splits: list[SplitProfile] = Field(default_factory=list)
     image_profile: ImageProfile | None = None
+    files_profile: FilesProfile | None = Field(None, description="Set for folders and zips of several files.")
     issues: list[Issue] = Field(default_factory=list)
     ignored_issues: int = 0
     score: float = 100.0
@@ -235,6 +266,8 @@ class Report(BaseModel):
     def rows(self) -> int:
         if self.image_profile is not None:
             return self.image_profile.total_images
+        if self.kind == "files" and self.files_profile is not None:
+            return self.files_profile.total_files
         return sum(s.rows for s in self.splits)
 
     @property

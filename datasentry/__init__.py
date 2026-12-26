@@ -54,6 +54,13 @@ def fix(source, **kwargs):  # noqa: ANN001, ANN201
     return _fix(source, **kwargs)
 
 
+def rename(source, output=None, **kwargs):  # noqa: ANN001, ANN201
+    """Copy a folder or zip with consistent file names. See :func:`datasentry.renamer.rename`."""
+    from .renamer import rename as _rename
+
+    return _rename(source, output, **kwargs)
+
+
 def compare(old, new, **kwargs) -> ComparisonReport:  # noqa: ANN001
     """Compare two versions of a dataset. See :func:`datasentry.comparison.compare`."""
     from .comparison import compare as _compare
@@ -88,4 +95,5 @@ __all__ = [
     "load",
     "profile",
     "register",
+    "rename",
 ]

@@ -117,6 +117,10 @@ const ready = boot().catch((err) => {
 // plotly is pure Python, so it can be installed whenever a report is first opened.
 let plotly = null;
 const ensurePlotly = () => (plotly ||= py.pyimport("micropip").install.callKwargs(url(manifest.lazy.plotly), { deps: false }));
+// A zip may hold images, which need Pillow; it ships with Pyodide and is loaded the first time one is scanned.
+let pillow = null;
+const ensurePillow = () => (pillow ||= py.loadPackage(["pillow"], { messageCallback: () => {} }));
+const isZip = (path) => /\.zip$/i.test(path || "");
 
 function listFiles(dir) {
   return py.FS.readdir(dir).filter((n) => n !== "." && n !== "..").flatMap((name) => {
@@ -148,7 +152,10 @@ const engine = () => py.pyimport("engine");
 const handlers = {
   write: ({ file }) => ({ path: writeFile(file) }),
   sample: ({ sample }) => ({ paths: engine().make_sample(sample).toJs() }),
-  inspect: ({ main, test, target }) => JSON.parse(engine().inspect(main, test ?? undefined, target || undefined)),
+  inspect: async ({ main, test, target }) => {
+    if (isZip(main) || isZip(test)) await ensurePillow();
+    return JSON.parse(engine().inspect(main, test ?? undefined, target || undefined));
+  },
   html: async ({ report }) => {
     await ensurePlotly();
     return { html: engine().report_html(report) };

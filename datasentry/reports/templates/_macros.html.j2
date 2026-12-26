@@ -18,7 +18,7 @@
     <span class="tag {{ i.confidence.value }}" title="{{ 'A fact about the data' if i.confidence.value == 'confirmed' else 'A pattern that needs human judgement' }}">{{ i.confidence.value }}</span>
     <span class="tag">{{ i.category.value }}</span>
     {% if i.split %}<span class="tag">split: {{ i.split }}</span>{% endif %}
-    {% if i.affected_fraction is not none %}<span class="tag">{{ i.affected_fraction | pct }} of rows</span>{% endif %}
+    {% if i.affected_fraction is not none %}<span class="tag">{{ i.affected_fraction | pct }} of {{ i.unit }}</span>{% endif %}
   </div>
   <p>{{ i.description }}</p>
   {% if i.why_it_matters or i.suggestion or i.fix_code or i.examples %}

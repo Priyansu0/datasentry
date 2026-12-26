@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Zip archives**: `inspect`, `report`, `check` and `compare` read a `.zip` of tables, splits, images or any other files directly, from disk or a URL. Archives with unsafe paths, a password or an implausible compression ratio are refused. The web app accepts zips too.
+- **Folders of any files**: a folder or zip of `.bin` captures, `.npy` arrays, `.wav` clips and so on gets a files report (`report.kind == "files"`, `report.files_profile`) instead of "no supported data files". When the tables in a folder are only settings for other files (`capture_1.json` next to `capture_1.bin`), the files are checked.
+- **File checks** (`files.*`) for zips and folders with several files: files not the exact size of the others in a fixed-size folder, empty files, content that does not match the extension (an HTML error page saved as `.npy`, binary data in a `.csv`), missing partner files (`12.bin` without `12.json`, images without labels), unusual file sizes, gaps and repeats in numbered files, numbers without leading zeros, files named unlike the rest, stray file types, leftover copies such as `photo (1).jpg`, and files that cannot be read. Set `file_size_ratio` under `[thresholds]` to require (almost) equal file sizes.
+- **`datasentry rename`** and `datasentry.rename()`: write a copy of a dataset with consistent, numbered file names, keeping images matched with their labels and masks, plus a CSV of old and new names. The original is never changed.
+
+### Changed
+- More than 20 tables with the same columns in one folder are read as parts of one table instead of being reported one by one.
+- Tables in ordinary sub-folders are now found.
+- Reports show what a finding's share is of: rows, images or files (it said "of rows" for all of them).
+- One unreadable table in a folder of unrelated tables is reported as `files.unreadable` instead of stopping the inspection. Unreadable train/validation/test files still stop it.
+
 ## [1.2.0] — 2026-12-24
 
 ### Added

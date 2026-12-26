@@ -50,7 +50,7 @@ Each of these gives you a model that looks good in evaluation and fails in produ
 
 ## Use it in your browser
 
-**[Open the app](https://priyansu0.github.io/datasentry/app/)**: no installation and no account. Drop in a CSV, TSV, Excel (.xlsx), JSON, JSON Lines or Parquet file (up to 100 MB each) and you get the same checks as the command line:
+**[Open the app](https://priyansu0.github.io/datasentry/app/)**: no installation and no account. Drop in a CSV, TSV, Excel (.xlsx), JSON, JSON Lines or Parquet file, or a zip of files (up to 100 MB each) and you get the same checks as the command line:
 
 - **Overview and risk**: a quality score and a risk level for every scan, with the reason for it.
 - **Findings**: every issue with its explanation, masked evidence and a suggested fix. Filter them, mark each one open, accepted risk or resolved, and export the list as CSV.
@@ -73,6 +73,7 @@ For folders of splits, images, databases, contracts and CI, use the command-line
 datasentry inspect data.csv                      # a table
 datasentry inspect ./data --target label         # train/valid/test splits
 datasentry inspect ./images                      # image classification folders
+datasentry inspect data.zip                      # a zip with many files
 datasentry inspect chat.jsonl                    # LLM fine-tuning conversations
 datasentry inspect "shop.db::orders"             # a SQLite table
 datasentry inspect https://example.com/data.csv  # a file on the web
@@ -109,6 +110,22 @@ Script:       customers.clean.py  (review it, commit it, re-run it on new data)
 ```
 
 **Why it matters:** cleaning by hand is slow and undocumented. `fix` only makes mechanical, safe changes, never touches labels or anything that needs judgement, and writes a plain pandas script that reproduces every step, so the cleaning is reviewable and repeatable.
+
+### Check and rename large sets of files
+
+```bash
+datasentry inspect captures.zip          # sizes, numbering, file types and missing partner files
+datasentry rename photos.zip --dry-run   # preview consistent names
+datasentry rename photos.zip             # write a renamed copy; the original is not changed
+```
+
+```
+✖  1 file not the size of the others    capture_012.bin: 200,000 bytes (others: 524,288 bytes, 38.1% of that)
+✖  1 file whose content does not match  calib.npy contains an HTML page
+▲  1 number missing from numbered files capture_#.bin/.json: 7 (numbers run from 1 to 21)
+```
+
+**Why it matters:** a cut-off recording, a missing frame, an error page saved as data or `img_10` sorting before `img_2` causes no error until training fails or quietly learns from the wrong data. Works for any file type: radar or sensor captures, arrays, audio, images and tables. See [File checks](https://priyansu0.github.io/datasentry/file-names-and-sizes/).
 
 ### 3. Protect personal data and secrets
 
@@ -198,13 +215,13 @@ check_before_training(train_dataset, min_score=80)
 
 ## Everything it checks
 
-99 distinct issue types in these areas:
+111 distinct issue types in these areas:
 
 | Area | Examples |
 |---|---|
-| **Completeness** | missing values, empty columns, unlabelled rows, placeholders like `"N/A"` or `-999`, near-empty texts |
+| **Completeness** | missing values, empty columns, unlabelled rows, placeholders like `"N/A"` or `-999`, near-empty texts, empty files, missing numbers in file sequences, recordings without their settings file |
 | **Uniqueness** | duplicate rows, rows duplicated apart from an ID, copied columns, duplicate and near-duplicate texts, images and conversations |
-| **Validity** | mixed types, numbers or dates stored as text, constant columns, extreme values, `inf`, corrupt or tiny images, HTML and broken encoding in text, **mislabelled rows**, malformed chat conversations |
+| **Validity** | mixed types, numbers or dates stored as text, constant columns, extreme values, `inf`, corrupt or tiny images, HTML and broken encoding in text, **mislabelled rows**, malformed chat conversations, files cut short, files whose content does not match the extension |
 | **Consistency** | `"Paris"` vs `"paris "`, conflicting labels, schema differences between splits, unseen categories, **contract violations and drift against a baseline** |
 | **Balance** | class imbalance, rare classes, label shift, classes missing from a split |
 | **Leakage** | train/test overlap (exact, perceptual for images, normalised for text), shared customers or patients across splits, features that predict the target, data sorted by label, overlapping time periods |
@@ -220,6 +237,7 @@ Run `datasentry detectors` for the list, or read the [full catalogue](https://pr
 | Files | CSV, TSV, Excel, Parquet, Feather, JSON, JSON Lines |
 | Splits | `train.csv` / `valid.csv` / `test.csv`, `train/` `test/` folders, Excel sheets or SQLite tables named `train` / `test` |
 | Images | `class/img.jpg` or `split/class/img.jpg` (JPEG, PNG, BMP, GIF, WebP, TIFF) |
+| Zips and folders of files | any of the above in a `.zip`, or a folder of other files (`.bin` captures, `.npy` arrays, `.wav` clips) for the file checks |
 | Databases | SQLite files (`data.db::table`); any SQLAlchemy URL (`postgresql://host/db::table`) |
 | Remote | `https://` URLs (downloaded to a temporary file, then deleted); `hf://` Hugging Face datasets |
 | In memory | pandas or polars DataFrames, dicts of DataFrames, Hugging Face `Dataset`/`DatasetDict`, PyTorch and NumPy datasets |

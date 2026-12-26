@@ -96,7 +96,7 @@ def create_baseline(source: Any, *, target: str | None = None, name: str | None 
 
     dataset = load(source, name=name)
     if not isinstance(dataset, TabularDataset):
-        raise ConfigError("Baselines describe tables; image folders are not supported.")
+        raise ConfigError("Baselines describe tables; image folders and other files are not supported.")
     df = dataset.splits.get("train", next(iter(dataset.splits.values())))
     columns = []
     for col in map(str, df.columns):

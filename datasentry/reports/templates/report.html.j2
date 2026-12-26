@@ -4,7 +4,8 @@
 {% block nav %}
 <a href="#overview">Overview</a>
 <a href="#issues">Issues ({{ r.issues | length }})</a>
-{% if r.kind != 'image' %}<a href="#columns">Columns</a><a href="#distributions">Distributions</a>{% else %}<a href="#images">Images</a>{% endif %}
+{% if r.kind == 'image' %}<a href="#images">Images</a>{% elif r.kind != 'files' %}<a href="#columns">Columns</a><a href="#distributions">Distributions</a>{% endif %}
+{% if r.files_profile %}<a href="#files">Files</a>{% endif %}
 <a href="#scoring">Scoring</a>
 {% endblock %}
 {% block meta %}{{ r.created_at.replace('T', ' ')[:16] }} UTC · v{{ r.datasentry_version }}{% endblock %}
@@ -37,6 +38,13 @@
           <div class="fact"><div class="k">Splits</div><div class="v">{{ ip.splits | length }}</div></div>
           <div class="fact"><div class="k">Size on disk</div><div class="v">{{ ip.total_bytes | bytes }}</div></div>
           {% if ip.width %}<div class="fact"><div class="k">Median size</div><div class="v">{{ ip.width.median | int }}×{{ ip.height.median | int }}</div></div>{% endif %}
+        {% elif r.kind == 'files' and r.files_profile %}
+          {% set fp = r.files_profile %}
+          <div class="fact"><div class="k">Files</div><div class="v">{{ fp.total_files | intc }}</div></div>
+          <div class="fact"><div class="k">File types</div><div class="v">{{ fp.types | length }}</div></div>
+          <div class="fact"><div class="k">Size on disk</div><div class="v">{{ fp.total_bytes | bytes }}</div></div>
+          <div class="fact"><div class="k">Median file</div><div class="v">{{ fp.median_bytes | bytes }}</div></div>
+          <div class="fact"><div class="k">Smallest · largest</div><div class="v" style="font-size:15px">{{ fp.min_bytes | bytes }} · {{ fp.max_bytes | bytes }}</div></div>
         {% else %}
           <div class="fact"><div class="k">Rows</div><div class="v">{{ r.rows | intc }}</div></div>
           <div class="fact"><div class="k">Columns</div><div class="v">{{ r.n_columns }}</div></div>
@@ -51,7 +59,7 @@
           {% endif %}
           <div class="fact"><div class="k">Memory</div><div class="v">{{ (r.splits | sum(attribute='memory_bytes')) | bytes }}</div></div>
         {% endif %}
-        <div class="fact"><div class="k">Target</div><div class="v" style="font-size:15px">{{ r.target or '—' }}{% if r.target_inferred %} <span class="meta">(inferred)</span>{% endif %}</div></div>
+        {% if r.kind != 'files' %}<div class="fact"><div class="k">Target</div><div class="v" style="font-size:15px">{{ r.target or '—' }}{% if r.target_inferred %} <span class="meta">(inferred)</span>{% endif %}</div></div>{% endif %}
         <div class="fact"><div class="k">Inspection time</div><div class="v">{{ '%.1f' | format(r.duration_seconds) }}s</div></div>
       </div>
     </div>
@@ -111,6 +119,17 @@
     </table>
   </div>
   {% endif %}
+</section>
+{% endif %}
+
+{% if r.files_profile %}
+{% set fp = r.files_profile %}
+<section id="files" class="card scroll">
+  <h2>Files <span class="meta">{{ fp.total_files | intc }} files · {{ fp.total_bytes | bytes }}</span></h2>
+  <table class="data">
+    <thead><tr><th>Type</th><th style="text-align:right">Files</th><th style="text-align:right">Size</th><th style="text-align:right">Average file</th></tr></thead>
+    <tbody>{% for ext, t in fp.types.items() %}<tr><td><code>{{ ext }}</code></td><td class="n">{{ t.files | intc }}</td><td class="n">{{ t.bytes | bytes }}</td><td class="n">{{ (t.bytes / t.files) | bytes }}</td></tr>{% endfor %}</tbody>
+  </table>
 </section>
 {% endif %}
 

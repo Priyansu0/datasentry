@@ -87,3 +87,28 @@ def test_findings_name_the_visitors_own_file(engine, tmp_path):
     summary = json.loads(engine.inspect(train, str(renamed), "defaulted"))["summary"]
     overlap = next(i for i in summary["issues"] if i["code"] == "leakage.split_overlap")
     assert overlap["examples"][0] == "index 600 (line 602 of préstamos test 2026.csv)"
+
+
+def test_zip_of_captures(engine, tmp_path):
+    import zipfile
+
+    data = tmp_path / "data"
+    data.mkdir()
+    archive = data / "captures.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        for i in range(1, 11):
+            if i != 4:
+                z.writestr(f"run/capture_{i:02d}.bin", b"\x01" * (4096 if i != 9 else 1000))
+    out = json.loads(engine.inspect(str(archive)))
+    summary = out["summary"]
+    assert summary["kind"] == "files" and summary["files"]["count"] == 9
+    assert summary["files"]["types"] == {".bin": 9}
+    by_code = {i["code"]: i for i in summary["issues"]}
+    assert by_code["files.size_mismatch"]["examples"][0].startswith("capture_09.bin: 1,000 bytes")
+    assert by_code["files.size_mismatch"]["unit"] == "files"
+    assert "capture_#.bin: 4" in by_code["files.sequence_gaps"]["examples"][0]
+    assert "<html" in engine.report_html(out["report"]).lower()
+    with pytest.raises(ValueError, match="on its own"):
+        engine.inspect(str(archive), str(archive))
+    with pytest.raises(ValueError, match="one table at a time"):
+        engine.fix(str(archive))

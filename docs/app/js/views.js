@@ -48,7 +48,12 @@ function countCells(issues) {
 }
 
 const scoreCell = (s) => (s == null ? "—" : `<span class="score score-${scoreClass(s)}">${s}</span>`);
-const shape = (scan) => (scan.summary?.splits || []).map((p) => `${num(p.rows)} × ${p.columns}`).join(" · ");
+const shape = (scan) => (scan.summary?.kind === "files" && scan.summary.files
+  ? `${num(scan.summary.files.count)} files`
+  : (scan.summary?.splits || []).map((p) => `${num(p.rows)} × ${p.columns}`).join(" · "));
+const isZip = (scan) => (scan.files || []).some((f) => /\.zip$/i.test(f.name));
+// "4 files: .bin 2, .json 2"
+const fileTypes = (f) => `${num(f.count)} files (${bytes(f.bytes)}): ${Object.entries(f.types).slice(0, 5).map(([k, v]) => `${esc(k)} ${num(v)}`).join(", ")}`;
 const sampleNote = (scan) => (scan.sample ? ` ${sampleBadge()}` : "");
 const findingHref = (scan, issue) => `#/findings/${scan.id}/${issue.id}`;
 
@@ -352,7 +357,7 @@ function scanDetail([id]) {
   }
   const s = scan.summary;
   const paths = state.paths[scan.id];
-  const canFix = paths && paths.length === 1;
+  const canFix = paths && paths.length === 1 && !isZip(scan) && (s.kind ?? "tabular") === "tabular";
   const risk = riskOf(scan);
   const open = openIssues(scan);
   const c = counts(open);
@@ -387,7 +392,7 @@ function scanDetail([id]) {
   const catScores = Object.entries(s.category_scores || {})
     .map(([k, v]) => ({ label: catLabel(k), value: v, cls: `score-${scoreClass(v)}` }));
 
-  const targetCtl = paths
+  const targetCtl = !s.columns.length ? "" : paths
     ? `<div class="field"><label for="target">Label column</label><div class="inline"><select id="target"><option value="">None</option>${s.columns.map((col) => `<option ${col === s.target ? "selected" : ""}>${esc(col)}</option>`).join("")}</select><button class="btn btn-sm" data-act="rescan" ${state.busy[`rescan:${scan.id}`] ? "disabled" : ""}>Rescan</button></div><p class="hint">${s.target_inferred ? "Detected from the column name." : ""} Enables label-error and leakage checks.</p></div>`
     : `<dt>Label column</dt><dd>${esc(s.target ?? "None")}</dd>`;
 
@@ -408,9 +413,10 @@ function scanDetail([id]) {
         ${card("Category scores", bars(catScores, { max: 100 }))}
         ${card("Dataset", `<dl class="dl">
           <dt>Files</dt><dd>${scan.files.map((f) => `${esc(f.name)}${f.size ? ` <span class="muted">(${bytes(f.size)})</span>` : ""}`).join("<br>")}</dd>
+          ${s.files ? `<dt>Contents</dt><dd>${fileTypes(s.files)}</dd>` : ""}
           ${s.splits.map((p) => `<dt>${s.splits.length > 1 ? esc(p.name) : "Size"}</dt><dd>${num(p.rows)} rows × ${p.columns} columns</dd>`).join("")}
           ${paths ? "" : targetCtl}
-        </dl>${paths ? targetCtl : `<p class="hint">Fixes and rescans need the original file. Add it again on the Files page.</p>`}
+        </dl>${paths ? targetCtl : `<p class="hint">${isZip(scan) ? "Rescans" : "Fixes and rescans"} need the original file. Add it again on the Files page.</p>`}
         ${s.notes.length ? `<ul class="notes">${s.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}`)}
       </div>
     </div>`;
@@ -546,7 +552,9 @@ function findingDetail([scanId, issueId]) {
   const sensitive = SENSITIVE.has(issue.category);
   const evidence = `
     <dl class="dl">
-      <dt>Affected rows</dt><dd>${issue.rows == null ? "Not row-specific" : `${num(issue.rows)}${issue.fraction != null ? ` <span class="muted">(${pct(issue.fraction)} of rows)</span>` : ""}`}</dd>
+      <dt>Affected</dt><dd>${issue.rows != null
+        ? `${num(issue.rows)} rows${issue.fraction != null ? ` <span class="muted">(${pct(issue.fraction)} of rows)</span>` : ""}`
+        : issue.fraction != null ? `${pct(issue.fraction)} of ${esc(issue.unit || "rows")}` : "Not row-specific"}</dd>
       <dt>Columns</dt><dd>${issue.columns.length ? issue.columns.map((c) => `<code>${esc(c)}</code>`).join(" ") : "Whole dataset"}</dd>
       ${issue.split ? `<dt>Split</dt><dd>${esc(issue.split)}</dd>` : ""}
     </dl>

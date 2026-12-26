@@ -215,8 +215,13 @@ def fix(
     dataset = load(source)
     if not isinstance(dataset, TabularDataset):
         raise DataSentryError(
-            "fix works on tables, not image folders.",
+            "fix works on tables, not on image folders or other files.",
             hint="For images, use the report's list of corrupt and duplicate files.",
+        )
+    if dataset.combined_files or str(dataset.source).lower().endswith(".zip"):
+        raise DataSentryError(
+            "fix works on one file at a time, not on a zip or a folder of parts.",
+            hint="Extract the archive if needed, then run fix on each file.",
         )
     if len(dataset.splits) != 1:
         raise DataSentryError(

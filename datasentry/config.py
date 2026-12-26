@@ -43,6 +43,9 @@ class Thresholds(BaseModel):
     drift_psi_moderate: float = Field(0.10, ge=0)
     drift_psi_significant: float = Field(0.25, ge=0)
     min_image_side: int = Field(32, ge=1)
+    file_size_ratio: float | None = Field(
+        None, gt=1, description="Flag files more than this many times smaller or larger than is typical for their "
+        "folder, e.g. 1.1 for (almost) equal sizes. Unset: only clear outliers are flagged.")
     max_rows_expensive: int = Field(200_000, ge=1000, description="Rows sampled for expensive checks.")
 
 
@@ -181,6 +184,7 @@ imbalance_critical = 20.0
 min_class_samples = 10
 leakage_purity = 0.98
 correlation = 0.98
+# file_size_ratio = 1.1   # files in a folder must be within 1.1x of the typical size
 
 [gate]
 # Used by `datasentry check` and report.check()

@@ -14,13 +14,27 @@ from ..detectors.base import ImageRecord
 from ..io.loader import ImageDataset, ImageItem
 from ..models import ImageProfile, NumericStats
 
-try:  # Pillow is a core dependency, but keep the import failure friendly.
-    from PIL import Image, ImageFile, UnidentifiedImageError
+Image = None
+UnidentifiedImageError = OSError
 
-    ImageFile.LOAD_TRUNCATED_IMAGES = False
-    Image.MAX_IMAGE_PIXELS = 300_000_000
-except ImportError:  # pragma: no cover
-    Image = None  # type: ignore[assignment]
+
+def _load_pillow() -> bool:
+    """Import Pillow when first needed; in the browser it is loaded only once a zip is scanned."""
+    global Image, UnidentifiedImageError
+    if Image is None:
+        try:  # Pillow is a core dependency, but keep the import failure friendly.
+            from PIL import Image as _image
+            from PIL import ImageFile
+            from PIL import UnidentifiedImageError as _unidentified
+        except ImportError:  # pragma: no cover
+            return False
+        ImageFile.LOAD_TRUNCATED_IMAGES = False
+        _image.MAX_IMAGE_PIXELS = 300_000_000
+        Image, UnidentifiedImageError = _image, _unidentified
+    return True
+
+
+_load_pillow()
 
 
 def dhash(image: Image.Image, size: int = 8) -> str:
@@ -64,6 +78,7 @@ def scan_image(item: ImageItem, root) -> ImageRecord:  # noqa: ANN001
 
 
 def scan_images(dataset: ImageDataset, workers: int | None = None) -> list[ImageRecord]:
+    _load_pillow()
     workers = workers or min(16, (os.cpu_count() or 4) * 2)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         return list(pool.map(lambda it: scan_image(it, dataset.root), dataset.items))
