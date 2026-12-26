@@ -19,7 +19,7 @@ Everything runs locally; no data leaves your machine.
 
 from __future__ import annotations
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 
 from .baseline import Baseline, create_baseline  # noqa: E402
 from .config import Config, GateConfig, Thresholds  # noqa: E402

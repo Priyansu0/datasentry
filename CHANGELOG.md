@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-26
+
 ### Added
 - **Zip archives**: `inspect`, `report`, `check` and `compare` read a `.zip` of tables, splits, images or any other files directly, from disk or a URL. Archives with unsafe paths, a password or an implausible compression ratio are refused. The web app accepts zips too.
 - **Folders of any files**: a folder or zip of `.bin` captures, `.npy` arrays, `.wav` clips and so on gets a files report (`report.kind == "files"`, `report.files_profile`) instead of "no supported data files". When the tables in a folder are only settings for other files (`capture_1.json` next to `capture_1.bin`), the files are checked.

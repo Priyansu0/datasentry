@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "datasentry"
-version = "1.2.0"
+version = "1.3.0"
 description = "Data quality checks for machine learning: find, explain and fix dataset problems before they reach your model."
 readme = "README.md"
 requires-python = ">=3.10"
